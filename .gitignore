@@ -1,0 +1,20 @@
+# Binary / Compiled executables
+*.exe
+*.dll
+*.pdb
+*.obj
+
+# Runtime User Data & Cache
+ayarlar.cfg
+Ikonlar/
+logs/
+*.lnk
+
+# Editor & OS temporary files
+.vs/
+.vscode/
+bin/
+obj/
+*.user
+Thumbs.db
+Desktop.ini
