@@ -30,6 +30,15 @@ if (-not $csc) {
     exit 1
 }
 
+if (-not (Test-Path "C:\HizliMenu")) {
+    New-Item -ItemType Directory -Path "C:\HizliMenu" -Force | Out-Null
+}
+
+$localSource = Join-Path $PSScriptRoot "KaynakKod.cs"
+if (Test-Path $localSource) {
+    Copy-Item $localSource "C:\HizliMenu\KaynakKod.cs" -Force
+}
+
 Write-Host "[2/3] Kaynak kod derleniyor ($csc)..." -ForegroundColor Cyan
 $source = "C:\HizliMenu\KaynakKod.cs"
 $outExe = "C:\HizliMenu\HizliMenu.exe"

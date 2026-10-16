@@ -10,8 +10,11 @@ Windows 11 için geliştirilmiş, Fluent Dark temalı, Görev Çubuğuna doğrud
 
 ## ✨ Öne Çıkan Özellikler
 
-- 🔍 **Spotlight Arama Çubuğu:**
+- 🔍 **Spotlight Arama Çubuğu & Yönetici Başlatıcı:**
   - Tek tıkla veya Enter ile anında program başlatma.
+  - **⚡ Sağ Tık Yönetici Olarak Çalıştır:** Arama sonuçlarındaki herhangi bir uygulamaya (`cmd`, PowerShell, `.exe`, `.lnk`, `.msc`, `.cpl` vb.) sağ tıklayarak doğrudan Yönetici (Administrator) yetkileriyle başlatabilme.
+  - **⌨️ Hızlı Kısayol:** `Ctrl + Shift + Enter` veya `Apps` tuşuyla anında yönetici çalıştırma desteği.
+  - Sağ tık menüsünde *Yönetici Olarak Çalıştır*, *Normal Çalıştır*, *Dosya Konumunu Aç* ve *Hedef Yolu Kopyala* seçenekleri.
   - Hızlı klavye navigasyonu (Yukarı/Aşağı oklar, Enter, Esc).
   - F1 ile Klasik Kategori Menüsüne, F2 ile Düzenle/Ayarlar ekranına geçiş.
   - Fareyle gezinirken otomatik vurgulama ve el imleci desteği.

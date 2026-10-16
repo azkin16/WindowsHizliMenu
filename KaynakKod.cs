@@ -363,12 +363,44 @@ namespace HizliMenuApp
             return pathWithGuid;
         }
 
-        public static void ProgramCalistir(string hedef)
+        public static void KisayolBilgisiAl(string kisayolTamYol, out string hedefExe, out string argumanlar)
+        {
+            hedefExe = kisayolTamYol;
+            argumanlar = "";
+            if (string.IsNullOrEmpty(kisayolTamYol) || !File.Exists(kisayolTamYol)) return;
+            try
+            {
+                Type shellType = Type.GetTypeFromProgID("WScript.Shell");
+                if (shellType == null) return;
+
+                object shell = Activator.CreateInstance(shellType);
+                object shortcut = shellType.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { kisayolTamYol });
+                if (shortcut == null) return;
+
+                Type scType = shortcut.GetType();
+                string target = scType.InvokeMember("TargetPath", BindingFlags.GetProperty, null, shortcut, null) as string;
+                string args = scType.InvokeMember("Arguments", BindingFlags.GetProperty, null, shortcut, null) as string;
+
+                if (!string.IsNullOrEmpty(target)) hedefExe = target;
+                if (!string.IsNullOrEmpty(args)) argumanlar = args;
+            }
+            catch { }
+        }
+
+        public static void ProgramCalistir(string hedef, bool yoneticiOlarak = false)
         {
             if (string.IsNullOrEmpty(hedef)) return;
 
             try
             {
+                // Web URL kontrolü (http:// veya https://)
+                if (hedef.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                    hedef.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                {
+                    Process.Start(new ProcessStartInfo(hedef) { UseShellExecute = true });
+                    return;
+                }
+
                 // 1. WhatsApp kontrolü (UWP arka plan ve protokol uyandırma)
                 if (hedef.IndexOf("whatsapp", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
@@ -414,7 +446,8 @@ namespace HizliMenuApp
                     {
                         ProcessStartInfo mscPsi = new ProcessStartInfo("mmc.exe", "\"" + hedef + "\"")
                         {
-                            UseShellExecute = true
+                            UseShellExecute = true,
+                            Verb = yoneticiOlarak ? "runas" : ""
                         };
                         Process.Start(mscPsi);
                         return;
@@ -503,7 +536,12 @@ namespace HizliMenuApp
                 {
                     try
                     {
-                        Process.Start("control.exe", "\"" + hedef + "\"");
+                        ProcessStartInfo cplPsi = new ProcessStartInfo("control.exe", "\"" + hedef + "\"")
+                        {
+                            UseShellExecute = true,
+                            Verb = yoneticiOlarak ? "runas" : ""
+                        };
+                        Process.Start(cplPsi);
                         return;
                     }
                     catch { }
@@ -542,58 +580,138 @@ namespace HizliMenuApp
                     }
                 }
 
-                // 4. Standart Win32 exe, lnk, dosya, klasör veya url
+                // 7. Kısayol (.lnk) çözümleme (Yönetici yetkisi gerektiğinde hedefe doğrudan runas uygulanabilmesi için)
+                string calistirilacakHedef = hedef;
+                string argumanlar = "";
+                if (hedef.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                {
+                    string cozulenHedef, cozulenArg;
+                    KisayolBilgisiAl(hedef, out cozulenHedef, out cozulenArg);
+                    if (!string.IsNullOrEmpty(cozulenHedef))
+                    {
+                        calistirilacakHedef = cozulenHedef;
+                        argumanlar = cozulenArg ?? "";
+                    }
+                }
+
+                // 8. Komut İstemi veya PowerShell doğrudan hedefi
+                string dosyaAdi = "";
+                try { dosyaAdi = Path.GetFileName(calistirilacakHedef); } catch { }
+                if (string.Equals(calistirilacakHedef, "cmd", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(calistirilacakHedef, "cmd.exe", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(dosyaAdi, "cmd.exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    ProcessStartInfo cmdPsi = new ProcessStartInfo("cmd.exe")
+                    {
+                        UseShellExecute = true,
+                        Verb = yoneticiOlarak ? "runas" : ""
+                    };
+                    if (!string.IsNullOrEmpty(argumanlar)) cmdPsi.Arguments = argumanlar;
+                    Process.Start(cmdPsi);
+                    return;
+                }
+
+                if (string.Equals(calistirilacakHedef, "powershell", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(calistirilacakHedef, "powershell.exe", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(dosyaAdi, "powershell.exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    ProcessStartInfo psPsi = new ProcessStartInfo("powershell.exe")
+                    {
+                        UseShellExecute = true,
+                        Verb = yoneticiOlarak ? "runas" : ""
+                    };
+                    if (!string.IsNullOrEmpty(argumanlar)) psPsi.Arguments = argumanlar;
+                    Process.Start(psPsi);
+                    return;
+                }
+
+                // 9. Standart Win32 exe, lnk, bat, cmd, ps1, dosya veya klasör
                 try
                 {
-                    ProcessStartInfo psi = new ProcessStartInfo(hedef)
+                    ProcessStartInfo psi = new ProcessStartInfo(calistirilacakHedef)
                     {
-                        UseShellExecute = true
+                        UseShellExecute = true,
+                        Verb = yoneticiOlarak ? "runas" : ""
                     };
+                    if (!string.IsNullOrEmpty(argumanlar))
+                    {
+                        psi.Arguments = argumanlar;
+                    }
                     Process.Start(psi);
+                    return;
                 }
                 catch (System.ComponentModel.Win32Exception wEx)
                 {
-                    // 740: Yönetici yükseltmesi gerekiyor (ERROR_ELEVATION_REQUIRED)
-                    if (wEx.NativeErrorCode == 740 || wEx.ErrorCode == unchecked((int)0x800702E4))
+                    // 1223: Kullanıcı UAC onayını iptal etti (ERROR_CANCELLED)
+                    if (wEx.NativeErrorCode == 1223) return;
+
+                    // 740: Yönetici yükseltmesi gerekiyor (ERROR_ELEVATION_REQUIRED) veya yönetici olarak istendi
+                    if (yoneticiOlarak || wEx.NativeErrorCode == 740 || wEx.ErrorCode == unchecked((int)0x800702E4))
                     {
                         try
                         {
-                            ProcessStartInfo adminPsi = new ProcessStartInfo(hedef)
+                            ProcessStartInfo adminPsi = new ProcessStartInfo(calistirilacakHedef)
                             {
                                 UseShellExecute = true,
                                 Verb = "runas"
                             };
+                            if (!string.IsNullOrEmpty(argumanlar)) adminPsi.Arguments = argumanlar;
                             Process.Start(adminPsi);
+                            return;
+                        }
+                        catch { }
+
+                        // PowerShell Start-Process -Verb RunAs ile alternatif yükseltme dene
+                        try
+                        {
+                            string psCmd = "Start-Process -FilePath '" + calistirilacakHedef.Replace("'", "''") + "' -Verb RunAs";
+                            if (!string.IsNullOrEmpty(argumanlar))
+                            {
+                                psCmd = "Start-Process -FilePath '" + calistirilacakHedef.Replace("'", "''") + "' -ArgumentList '" + argumanlar.Replace("'", "''") + "' -Verb RunAs";
+                            }
+                            ProcessStartInfo psElevated = new ProcessStartInfo("powershell.exe", "-NoProfile -WindowStyle Hidden -Command \"" + psCmd + "\"")
+                            {
+                                CreateNoWindow = true,
+                                UseShellExecute = false,
+                                WindowStyle = ProcessWindowStyle.Hidden
+                            };
+                            Process.Start(psElevated);
                             return;
                         }
                         catch { }
                     }
 
-                    // cmd.exe /c start ile evrensel başlatmayı dene
-                    ProcessStartInfo cmdPsi = new ProcessStartInfo("cmd.exe", "/c start \"\" \"" + hedef + "\"")
+                    // cmd.exe /c start ile evrensel başlatmayı dene (sadece normal çalıştırma için)
+                    if (!yoneticiOlarak)
                     {
-                        CreateNoWindow = true,
-                        UseShellExecute = false,
-                        WindowStyle = ProcessWindowStyle.Hidden
-                    };
-                    Process.Start(cmdPsi);
+                        ProcessStartInfo cmdPsi = new ProcessStartInfo("cmd.exe", "/c start \"\" \"" + calistirilacakHedef + "\"")
+                        {
+                            CreateNoWindow = true,
+                            UseShellExecute = false,
+                            WindowStyle = ProcessWindowStyle.Hidden
+                        };
+                        Process.Start(cmdPsi);
+                    }
                 }
             }
             catch (Exception ex)
             {
-                try
+                if (!yoneticiOlarak)
                 {
-                    ProcessStartInfo cmdPsi = new ProcessStartInfo("cmd.exe", "/c start \"\" \"" + hedef + "\"")
+                    try
                     {
-                        CreateNoWindow = true,
-                        UseShellExecute = false,
-                        WindowStyle = ProcessWindowStyle.Hidden
-                    };
-                    Process.Start(cmdPsi);
-                }
-                catch
-                {
-                    MessageBox.Show("Program başlatılamadı:\n" + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        ProcessStartInfo cmdPsi = new ProcessStartInfo("cmd.exe", "/c start \"\" \"" + hedef + "\"")
+                        {
+                            CreateNoWindow = true,
+                            UseShellExecute = false,
+                            WindowStyle = ProcessWindowStyle.Hidden
+                        };
+                        Process.Start(cmdPsi);
+                    }
+                    catch
+                    {
+                        MessageBox.Show("Program başlatılamadı:\n" + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
                 }
             }
         }
@@ -1121,8 +1239,8 @@ namespace HizliMenuApp
                 new { Ad = "Ses Ayarları", Hedef = "mmsys.cpl", Ikon = @"C:\Windows\System32\mmsys.cpl" },
                 new { Ad = "Bluetooth ve Cihazlar", Hedef = "ms-settings:bluetooth", Ikon = @"C:\Windows\System32\DeviceCenter.dll" },
                 new { Ad = "Windows Ayarları", Hedef = "ms-settings:", Ikon = @"C:\Windows\System32\control.exe" },
-                new { Ad = "Komut İstemi", Hedef = "cmd.exe", Ikon = @"C:\Windows\System32\cmd.exe" },
-                new { Ad = "PowerShell", Hedef = "powershell.exe", Ikon = @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" }
+                new { Ad = "Komut İstemi (CMD)", Hedef = "cmd.exe", Ikon = @"C:\Windows\System32\cmd.exe" },
+                new { Ad = "Windows PowerShell", Hedef = "powershell.exe", Ikon = @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" }
             };
 
             foreach (var arac in sistemAraclari)
@@ -2466,12 +2584,7 @@ namespace HizliMenuApp
                         {
                             try
                             {
-                                ProcessStartInfo psi = new ProcessStartInfo(hedef)
-                                {
-                                    UseShellExecute = true,
-                                    Verb = "runas"
-                                };
-                                Process.Start(psi);
+                                Yardimci.ProgramCalistir(hedef, yoneticiOlarak: true);
                             }
                             catch { }
                             KapatVeCik();
@@ -2623,6 +2736,8 @@ namespace HizliMenuApp
         private readonly string _baseDir;
         public AramaOgesi SecilenOge { get; private set; }
         private bool _ayarlarAciliyor = false;
+        private Windows11ContextMenuStrip _aktifSagTikMenu;
+        private bool _sagTikMenuAcik = false;
 
         private const int CS_DROPSHADOW = 0x00020000;
         protected override CreateParams CreateParams
@@ -2787,6 +2902,23 @@ namespace HizliMenuApp
                     }
                 }
             };
+            _lstSonuclar.MouseDown += (s, e) =>
+            {
+                if (e.Button == MouseButtons.Right)
+                {
+                    int index = _lstSonuclar.IndexFromPoint(e.Location);
+                    if (index != ListBox.NoMatches && index >= 0 && index < _filtrelenenler.Count)
+                    {
+                        Rectangle rect = _lstSonuclar.GetItemRectangle(index);
+                        if (rect.Contains(e.Location))
+                        {
+                            _lstSonuclar.SelectedIndex = index;
+                            _lstSonuclar.Invalidate();
+                            SagTikMenusuGoster(Cursor.Position);
+                        }
+                    }
+                }
+            };
             _lstSonuclar.MouseClick += (s, e) =>
             {
                 if (e.Button == MouseButtons.Left)
@@ -2798,18 +2930,34 @@ namespace HizliMenuApp
                         if (rect.Contains(e.Location))
                         {
                             _lstSonuclar.SelectedIndex = index;
-                            SecVeCalistir();
+                            SecVeCalistir(yoneticiOlarak: false);
                         }
                     }
                 }
             };
-            _lstSonuclar.DoubleClick += (s, e) => SecVeCalistir();
+            _lstSonuclar.DoubleClick += (s, e) => SecVeCalistir(yoneticiOlarak: false);
             _lstSonuclar.KeyDown += (s, e) =>
             {
-                if (e.KeyCode == Keys.Enter)
+                if (e.Control && e.Shift && e.KeyCode == Keys.Enter)
                 {
-                    SecVeCalistir();
+                    SecVeCalistir(yoneticiOlarak: true);
                     e.Handled = true;
+                    e.SuppressKeyPress = true;
+                }
+                else if (e.KeyCode == Keys.Enter)
+                {
+                    SecVeCalistir(yoneticiOlarak: false);
+                    e.Handled = true;
+                }
+                else if (e.KeyCode == Keys.Apps || (e.Shift && e.KeyCode == Keys.F10))
+                {
+                    if (_lstSonuclar.SelectedIndex >= 0 && _lstSonuclar.SelectedIndex < _filtrelenenler.Count)
+                    {
+                        Rectangle r = _lstSonuclar.GetItemRectangle(_lstSonuclar.SelectedIndex);
+                        Point pt = _lstSonuclar.PointToScreen(new Point(r.Left + 50, r.Bottom));
+                        SagTikMenusuGoster(pt);
+                        e.Handled = true;
+                    }
                 }
                 else if (e.KeyCode == Keys.Escape)
                 {
@@ -2851,11 +2999,27 @@ namespace HizliMenuApp
                     }
                     e.Handled = true;
                 }
-                else if (e.KeyCode == Keys.Enter)
+                else if (e.Control && e.Shift && e.KeyCode == Keys.Enter)
                 {
-                    SecVeCalistir();
+                    SecVeCalistir(yoneticiOlarak: true);
                     e.Handled = true;
                     e.SuppressKeyPress = true;
+                }
+                else if (e.KeyCode == Keys.Enter)
+                {
+                    SecVeCalistir(yoneticiOlarak: false);
+                    e.Handled = true;
+                    e.SuppressKeyPress = true;
+                }
+                else if (e.KeyCode == Keys.Apps || (e.Shift && e.KeyCode == Keys.F10))
+                {
+                    if (_lstSonuclar.SelectedIndex >= 0 && _lstSonuclar.SelectedIndex < _filtrelenenler.Count)
+                    {
+                        Rectangle r = _lstSonuclar.GetItemRectangle(_lstSonuclar.SelectedIndex);
+                        Point pt = _lstSonuclar.PointToScreen(new Point(r.Left + 50, r.Bottom));
+                        SagTikMenusuGoster(pt);
+                        e.Handled = true;
+                    }
                 }
                 else if (e.KeyCode == Keys.Escape)
                 {
@@ -2884,7 +3048,7 @@ namespace HizliMenuApp
                 Size = new Size(428, 22),
                 ForeColor = Color.FromArgb(140, 145, 160),
                 Font = new Font("Segoe UI", 8.8F),
-                Text = "[↑/↓] Gezin  •  [Tıkla / Enter] Başlat  •  [Esc] Çıkış  •  [F1] Menü  •  [F2] Ayarlar"
+                Text = "[↑/↓] Gezin  •  [Enter] Başlat  •  [Sağ Tık] Yönetici  •  [Esc] Çıkış"
             };
 
             this.Controls.Add(pnlArama);
@@ -2894,7 +3058,7 @@ namespace HizliMenuApp
             // Dışına tıklayınca otomatik kapat
             this.Deactivate += (s, e) =>
             {
-                if (_ayarlarAciliyor) return;
+                if (_ayarlarAciliyor || _sagTikMenuAcik) return;
                 if (!this.IsDisposed)
                 {
                     this.DialogResult = DialogResult.Cancel;
@@ -2983,19 +3147,83 @@ namespace HizliMenuApp
             _txtArama.SelectAll();
         }
 
+        private static string GuvenliDosyaAdiAl(string yol)
+        {
+            if (string.IsNullOrEmpty(yol)) return "";
+            try
+            {
+                string temiz = yol.Trim('"', '\'', ' ', '\t');
+                int lastSlash = Math.Max(temiz.LastIndexOf('\\'), temiz.LastIndexOf('/'));
+                string name = lastSlash >= 0 && lastSlash < temiz.Length - 1 ? temiz.Substring(lastSlash + 1) : temiz;
+                int dot = name.LastIndexOf('.');
+                return dot > 0 ? name.Substring(0, dot) : name;
+            }
+            catch
+            {
+                return "";
+            }
+        }
+
         private void Filtrele()
         {
-            string aranan = (_txtArama.Text ?? "").Trim();
-            if (string.IsNullOrEmpty(aranan))
+            try
             {
-                _filtrelenenler = new List<AramaOgesi>(_tumProgramlar);
+                string aranan = (_txtArama.Text ?? "").Trim();
+                if (string.IsNullOrEmpty(aranan))
+                {
+                    _filtrelenenler = new List<AramaOgesi>(_tumProgramlar);
+                }
+                else
+                {
+                    _filtrelenenler = _tumProgramlar.FindAll(p =>
+                    {
+                        if (p.Ad != null && p.Ad.IndexOf(aranan, StringComparison.CurrentCultureIgnoreCase) >= 0) return true;
+                        if (p.Kategori != null && p.Kategori.IndexOf(aranan, StringComparison.CurrentCultureIgnoreCase) >= 0) return true;
+                        if (p.Hedef != null && p.Hedef.IndexOf(aranan, StringComparison.CurrentCultureIgnoreCase) >= 0) return true;
+                        if (p.DosyaYolu != null && p.DosyaYolu.IndexOf(aranan, StringComparison.CurrentCultureIgnoreCase) >= 0) return true;
+                        return false;
+                    });
+
+                    bool tamEslesti = _filtrelenenler.Exists(p =>
+                        string.Equals(p.Ad, aranan, StringComparison.CurrentCultureIgnoreCase) ||
+                        string.Equals(GuvenliDosyaAdiAl(p.Hedef), aranan, StringComparison.CurrentCultureIgnoreCase) ||
+                        string.Equals(GuvenliDosyaAdiAl(p.DosyaYolu), aranan, StringComparison.CurrentCultureIgnoreCase));
+
+                    if (!tamEslesti && aranan.Length >= 2 && !aranan.Contains(" "))
+                    {
+                        _filtrelenenler.Insert(0, new AramaOgesi
+                        {
+                            Ad = aranan + " (Komut Olarak Çalıştır)",
+                            Kategori = "Sistem",
+                            DosyaYolu = aranan,
+                            Hedef = aranan,
+                            IkonYolu = @"C:\Windows\System32\cmd.exe"
+                        });
+                    }
+                    else
+                    {
+                        _filtrelenenler.Sort((a, b) =>
+                        {
+                            string aHedef = GuvenliDosyaAdiAl(a.Hedef);
+                            string bHedef = GuvenliDosyaAdiAl(b.Hedef);
+
+                            bool aTam = string.Equals(a.Ad, aranan, StringComparison.OrdinalIgnoreCase) || string.Equals(aHedef, aranan, StringComparison.OrdinalIgnoreCase);
+                            bool bTam = string.Equals(b.Ad, aranan, StringComparison.OrdinalIgnoreCase) || string.Equals(bHedef, aranan, StringComparison.OrdinalIgnoreCase);
+                            if (aTam && !bTam) return -1;
+                            if (!aTam && bTam) return 1;
+
+                            bool aBasliyor = (a.Ad ?? "").StartsWith(aranan, StringComparison.OrdinalIgnoreCase) || aHedef.StartsWith(aranan, StringComparison.OrdinalIgnoreCase);
+                            bool bBasliyor = (b.Ad ?? "").StartsWith(aranan, StringComparison.OrdinalIgnoreCase) || bHedef.StartsWith(aranan, StringComparison.OrdinalIgnoreCase);
+                            if (aBasliyor && !bBasliyor) return -1;
+                            if (!aBasliyor && bBasliyor) return 1;
+
+                            return string.Compare(a.Ad ?? "", b.Ad ?? "", StringComparison.CurrentCultureIgnoreCase);
+                        });
+                    }
+                }
             }
-            else
-            {
-                _filtrelenenler = _tumProgramlar.FindAll(p =>
-                    p.Ad.IndexOf(aranan, StringComparison.CurrentCultureIgnoreCase) >= 0 ||
-                    p.Kategori.IndexOf(aranan, StringComparison.CurrentCultureIgnoreCase) >= 0);
-            }
+            catch { }
+
             ListeyiGuncelle();
         }
 
@@ -3009,7 +3237,7 @@ namespace HizliMenuApp
             }
             _lstSonuclar.EndUpdate();
 
-            _lblDurum.Text = _filtrelenenler.Count + " program  •  [Tıkla / Enter] Başlat  •  [Esc] Çıkış";
+            _lblDurum.Text = _filtrelenenler.Count + " program  •  [Enter] Başlat  •  [Sağ Tık] Yönetici Olarak Çalıştır";
             if (_lstSonuclar.Items.Count > 0)
             {
                 _lstSonuclar.SelectedIndex = 0;
@@ -3084,23 +3312,178 @@ namespace HizliMenuApp
 
         private bool _programBaslatildi = false;
 
-        private void SecVeCalistir()
+        private void SecVeCalistir(bool yoneticiOlarak = false)
         {
             if (_lstSonuclar.SelectedIndex >= 0 && _lstSonuclar.SelectedIndex < _filtrelenenler.Count)
             {
                 SecilenOge = _filtrelenenler[_lstSonuclar.SelectedIndex];
-                if (!_programBaslatildi && SecilenOge != null && !string.IsNullOrEmpty(SecilenOge.Hedef))
+                string calistirilacak = "";
+                if (SecilenOge != null)
+                {
+                    calistirilacak = !string.IsNullOrEmpty(SecilenOge.Hedef) ? SecilenOge.Hedef : SecilenOge.DosyaYolu;
+                }
+
+                if (!_programBaslatildi && !string.IsNullOrEmpty(calistirilacak))
                 {
                     _programBaslatildi = true;
                     try
                     {
-                        Yardimci.ProgramCalistir(SecilenOge.Hedef);
+                        Yardimci.ProgramCalistir(calistirilacak, yoneticiOlarak);
                     }
                     catch { }
                 }
                 this.DialogResult = DialogResult.OK;
                 this.Close();
             }
+        }
+
+        private void SagTikMenusuGoster(Point konum)
+        {
+            if (_lstSonuclar.SelectedIndex < 0 || _lstSonuclar.SelectedIndex >= _filtrelenenler.Count) return;
+
+            AramaOgesi oge = _filtrelenenler[_lstSonuclar.SelectedIndex];
+            if (oge == null) return;
+
+            try
+            {
+                if (_aktifSagTikMenu != null)
+                {
+                    _aktifSagTikMenu.Close();
+                    _aktifSagTikMenu.Dispose();
+                    _aktifSagTikMenu = null;
+                }
+
+                _sagTikMenuAcik = true;
+
+                Windows11ContextMenuStrip ctx = new Windows11ContextMenuStrip();
+                ctx.Renderer = new Windows11DarkMenuRenderer();
+                ctx.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
+                ctx.ForeColor = Color.White;
+                ctx.ImageScalingSize = new Size(20, 20);
+                ctx.Padding = new Padding(4, 5, 4, 5);
+
+                // 1. Yönetici Olarak Çalıştır
+                ToolStripMenuItem miAdmin = new ToolStripMenuItem("⚡ Yönetici Olarak Çalıştır");
+                miAdmin.ForeColor = Color.FromArgb(255, 215, 100);
+                miAdmin.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+                miAdmin.Click += (s, e) =>
+                {
+                    SecVeCalistir(yoneticiOlarak: true);
+                };
+
+                // 2. Normal Çalıştır
+                ToolStripMenuItem miNormal = new ToolStripMenuItem("▶ Çalıştır");
+                miNormal.ForeColor = Color.White;
+                miNormal.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
+                miNormal.Click += (s, e) =>
+                {
+                    SecVeCalistir(yoneticiOlarak: false);
+                };
+
+                // 3. Dosya Konumunu Aç
+                ToolStripMenuItem miExplorer = new ToolStripMenuItem("📂 Dosya Konumunu Aç");
+                miExplorer.ForeColor = Color.FromArgb(220, 225, 240);
+                miExplorer.Click += (s, e) =>
+                {
+                    try
+                    {
+                        string dosya = oge.DosyaYolu;
+                        string hedef = oge.Hedef;
+                        string bakilacak = !string.IsNullOrEmpty(dosya) ? dosya : (hedef ?? "");
+
+                        bool exists = false;
+                        try { exists = File.Exists(bakilacak); } catch { }
+                        bool dirExists = false;
+                        try { dirExists = Directory.Exists(bakilacak); } catch { }
+
+                        if (exists)
+                        {
+                            Process.Start("explorer.exe", "/select,\"" + bakilacak + "\"");
+                        }
+                        else if (dirExists)
+                        {
+                            Process.Start("explorer.exe", "\"" + bakilacak + "\"");
+                        }
+                        else
+                        {
+                            string dosyaIsmi = GuvenliDosyaAdiAl(bakilacak);
+                            string sys32Dosya = "";
+                            try
+                            {
+                                if (!string.IsNullOrEmpty(dosyaIsmi))
+                                {
+                                    string testYol = Path.Combine(Environment.SystemDirectory, dosyaIsmi + ".exe");
+                                    if (File.Exists(testYol)) sys32Dosya = testYol;
+                                }
+                            }
+                            catch { }
+
+                            if (!string.IsNullOrEmpty(sys32Dosya))
+                            {
+                                Process.Start("explorer.exe", "/select,\"" + sys32Dosya + "\"");
+                            }
+                            else
+                            {
+                                Yardimci.ProgramCalistir(bakilacak, false);
+                            }
+                        }
+                    }
+                    catch { }
+
+                    this.DialogResult = DialogResult.OK;
+                    this.Close();
+                };
+
+                // 4. Hedef Yolu Kopyala
+                ToolStripMenuItem miCopy = new ToolStripMenuItem("📋 Hedef Yolu Kopyala");
+                miCopy.ForeColor = Color.FromArgb(190, 200, 220);
+                miCopy.Click += (s, e) =>
+                {
+                    try
+                    {
+                        string kopyalanacak = !string.IsNullOrEmpty(oge.Hedef) ? oge.Hedef : oge.DosyaYolu;
+                        if (!string.IsNullOrEmpty(kopyalanacak))
+                        {
+                            Clipboard.SetText(kopyalanacak);
+                        }
+                    }
+                    catch { }
+
+                    this.DialogResult = DialogResult.OK;
+                    this.Close();
+                };
+
+                ctx.Items.Add(miAdmin);
+                ctx.Items.Add(miNormal);
+                ctx.Items.Add(new ToolStripSeparator());
+                ctx.Items.Add(miExplorer);
+                ctx.Items.Add(miCopy);
+
+                ctx.Closed += (s, e) =>
+                {
+                    _sagTikMenuAcik = false;
+                    _aktifSagTikMenu = null;
+
+                    this.BeginInvoke(new Action(() =>
+                    {
+                        if (this.IsDisposed) return;
+                        Point imlec = Cursor.Position;
+                        if (!this.Bounds.Contains(imlec) && Form.ActiveForm != this)
+                        {
+                            this.DialogResult = DialogResult.Cancel;
+                            this.Close();
+                        }
+                        else
+                        {
+                            _txtArama.Focus();
+                        }
+                    }));
+                };
+
+                _aktifSagTikMenu = ctx;
+                ctx.Show(konum);
+            }
+            catch { }
         }
     }
 
