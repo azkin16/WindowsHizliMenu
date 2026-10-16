@@ -3184,42 +3184,23 @@ namespace HizliMenuApp
                         return false;
                     });
 
-                    bool tamEslesti = _filtrelenenler.Exists(p =>
-                        string.Equals(p.Ad, aranan, StringComparison.CurrentCultureIgnoreCase) ||
-                        string.Equals(GuvenliDosyaAdiAl(p.Hedef), aranan, StringComparison.CurrentCultureIgnoreCase) ||
-                        string.Equals(GuvenliDosyaAdiAl(p.DosyaYolu), aranan, StringComparison.CurrentCultureIgnoreCase));
-
-                    if (!tamEslesti && aranan.Length >= 2 && !aranan.Contains(" "))
+                    _filtrelenenler.Sort((a, b) =>
                     {
-                        _filtrelenenler.Insert(0, new AramaOgesi
-                        {
-                            Ad = aranan + " (Komut Olarak Çalıştır)",
-                            Kategori = "Sistem",
-                            DosyaYolu = aranan,
-                            Hedef = aranan,
-                            IkonYolu = @"C:\Windows\System32\cmd.exe"
-                        });
-                    }
-                    else
-                    {
-                        _filtrelenenler.Sort((a, b) =>
-                        {
-                            string aHedef = GuvenliDosyaAdiAl(a.Hedef);
-                            string bHedef = GuvenliDosyaAdiAl(b.Hedef);
+                        string aHedef = GuvenliDosyaAdiAl(a.Hedef);
+                        string bHedef = GuvenliDosyaAdiAl(b.Hedef);
 
-                            bool aTam = string.Equals(a.Ad, aranan, StringComparison.OrdinalIgnoreCase) || string.Equals(aHedef, aranan, StringComparison.OrdinalIgnoreCase);
-                            bool bTam = string.Equals(b.Ad, aranan, StringComparison.OrdinalIgnoreCase) || string.Equals(bHedef, aranan, StringComparison.OrdinalIgnoreCase);
-                            if (aTam && !bTam) return -1;
-                            if (!aTam && bTam) return 1;
+                        bool aTam = string.Equals(a.Ad, aranan, StringComparison.OrdinalIgnoreCase) || string.Equals(aHedef, aranan, StringComparison.OrdinalIgnoreCase);
+                        bool bTam = string.Equals(b.Ad, aranan, StringComparison.OrdinalIgnoreCase) || string.Equals(bHedef, aranan, StringComparison.OrdinalIgnoreCase);
+                        if (aTam && !bTam) return -1;
+                        if (!aTam && bTam) return 1;
 
-                            bool aBasliyor = (a.Ad ?? "").StartsWith(aranan, StringComparison.OrdinalIgnoreCase) || aHedef.StartsWith(aranan, StringComparison.OrdinalIgnoreCase);
-                            bool bBasliyor = (b.Ad ?? "").StartsWith(aranan, StringComparison.OrdinalIgnoreCase) || bHedef.StartsWith(aranan, StringComparison.OrdinalIgnoreCase);
-                            if (aBasliyor && !bBasliyor) return -1;
-                            if (!aBasliyor && bBasliyor) return 1;
+                        bool aBasliyor = (a.Ad ?? "").StartsWith(aranan, StringComparison.OrdinalIgnoreCase) || aHedef.StartsWith(aranan, StringComparison.OrdinalIgnoreCase);
+                        bool bBasliyor = (b.Ad ?? "").StartsWith(aranan, StringComparison.OrdinalIgnoreCase) || bHedef.StartsWith(aranan, StringComparison.OrdinalIgnoreCase);
+                        if (aBasliyor && !bBasliyor) return -1;
+                        if (!aBasliyor && bBasliyor) return 1;
 
-                            return string.Compare(a.Ad ?? "", b.Ad ?? "", StringComparison.CurrentCultureIgnoreCase);
-                        });
-                    }
+                        return string.Compare(a.Ad ?? "", b.Ad ?? "", StringComparison.CurrentCultureIgnoreCase);
+                    });
                 }
             }
             catch { }
