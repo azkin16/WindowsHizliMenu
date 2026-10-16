@@ -2,6 +2,10 @@
 
 Windows 11 için geliştirilmiş, Fluent Dark temalı, Görev Çubuğuna doğrudan entegre olan gelişmiş kategori menüsü ve Spotlight tipi arama başlatıcısı.
 
+<p align="center">
+  <img src="assets/screenshot.png" alt="Windows 11 Hızlı Menü ve Spotlight Arama" width="460" />
+</p>
+
 ---
 
 ## ✨ Öne Çıkan Özellikler
