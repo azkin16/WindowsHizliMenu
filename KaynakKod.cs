@@ -2981,7 +2981,7 @@ namespace HizliMenuApp
             }
             _lstSonuclar.EndUpdate();
 
-            _lblDurum.Text = _filtrelenenler.Count + " program  •  [Enter] Başlat  •  [Sağ Tık] Yönetici Olarak Çalıştır";
+            _lblDurum.Text = _filtrelenenler.Count + " program  •  [Enter] Başlat  •  [Sağ Tık] Menü  •  [Esc] Çıkış";
             if (_lstSonuclar.Items.Count > 0)
             {
                 _lstSonuclar.SelectedIndex = 0;
@@ -3105,11 +3105,17 @@ namespace HizliMenuApp
                     }
                     else if (calistirilacak == "sys:shutdown")
                     {
-                        try { Process.Start("shutdown", "/s /t 0"); } catch { }
+                        if (MessageBox.Show("Bilgisayarı kapatmak istediğinizden emin misiniz?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+                        {
+                            try { Process.Start("shutdown", "/s /t 0"); } catch { }
+                        }
                     }
                     else if (calistirilacak == "sys:restart")
                     {
-                        try { Process.Start("shutdown", "/r /t 0"); } catch { }
+                        if (MessageBox.Show("Bilgisayarı yeniden başlatmak istediğinizden emin misiniz?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+                        {
+                            try { Process.Start("shutdown", "/r /t 0"); } catch { }
+                        }
                     }
                     else if (calistirilacak == "sys:sleep")
                     {
@@ -3632,11 +3638,8 @@ namespace HizliMenuApp
             catch { }
         }
 
-        private CheckBox chkOtoKapat;
-        private CheckBox chkAnindaAc;
         private CheckBox chkKlavyeKisayolu;
         private CheckBox chkBaslangictaCalistir;
-        private CheckBox chkDogrudanArama;
         private CheckBox chkCtrl;
         private CheckBox chkShift;
         private CheckBox chkAlt;
@@ -3645,7 +3648,6 @@ namespace HizliMenuApp
         private Label lblKisayolOnizleme;
         private Button btnTusYakala;
         private bool _tusYakaliyor = false;
-        private ComboBox cmbGecikme;
         private Label lblAyarKaydedildi;
         private MenuAyarlari _ayarlar;
 
@@ -3658,7 +3660,7 @@ namespace HizliMenuApp
         private void InitializeComponent()
         {
             this.Text = "⚙ Hızlı Menü Ayarları - Windows 11 Dark Studio";
-            this.Size = new Size(580, 620);
+            this.Size = new Size(580, 455);
             this.StartPosition = FormStartPosition.CenterScreen;
             this.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
             this.BackColor = Color.FromArgb(24, 24, 29);
@@ -3698,7 +3700,7 @@ namespace HizliMenuApp
             Panel pnlAyarlar = new Panel()
             {
                 Location = new Point(16, 78),
-                Size = new Size(532, 326),
+                Size = new Size(532, 160),
                 BackColor = Color.FromArgb(32, 33, 42)
             };
 
@@ -3711,78 +3713,10 @@ namespace HizliMenuApp
                 ForeColor = Color.FromArgb(240, 200, 90)
             };
 
-            chkOtoKapat = new CheckBox()
-            {
-                Text = "Fare menü üzerinden ayrılınca otomatik kapat",
-                Location = new Point(16, 32),
-                AutoSize = true,
-                Checked = _ayarlar.FareUzerindenCikincaKapat,
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 9.2F),
-                Cursor = Cursors.Hand
-            };
-            chkOtoKapat.CheckedChanged += (s, e) => AyarlariGuncelle();
-
-            chkAnindaAc = new CheckBox()
-            {
-                Text = "Fareyle üzerine gelince alt menüyü anında aç",
-                Location = new Point(16, 56),
-                AutoSize = true,
-                Checked = _ayarlar.FareyleUzerineGelinceOtomatikAc,
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 9.2F),
-                Cursor = Cursors.Hand
-            };
-            chkAnindaAc.CheckedChanged += (s, e) => AyarlariGuncelle();
-
-            chkDogrudanArama = new CheckBox()
-            {
-                Text = "🔍 Menü açılışında doğrudan Spotlight Arama Ekranını aç (İmleç aramada başlar)",
-                Location = new Point(16, 82),
-                AutoSize = true,
-                Checked = _ayarlar.DogrudanAramaAc,
-                ForeColor = Color.FromArgb(255, 215, 110),
-                Font = new Font("Segoe UI", 9.2F, FontStyle.Bold),
-                Cursor = Cursors.Hand
-            };
-            chkDogrudanArama.CheckedChanged += (s, e) => AyarlariGuncelle();
-
-            Label lblGecikme = new Label()
-            {
-                Text = "Kapanma Gecikmesi:",
-                Location = new Point(16, 138),
-                AutoSize = true,
-                ForeColor = Color.FromArgb(200, 205, 215),
-                Font = new Font("Segoe UI", 9F)
-            };
-
-            cmbGecikme = new ComboBox()
-            {
-                Location = new Point(150, 135),
-                Size = new Size(190, 26),
-                DropDownStyle = ComboBoxStyle.DropDownList,
-                BackColor = Color.FromArgb(45, 47, 58),
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 9F)
-            };
-            cmbGecikme.Items.AddRange(new object[] {
-                "200 ms (Çok Hızlı)",
-                "350 ms (Önerilen)",
-                "500 ms (Orta)",
-                "800 ms (Rahat)"
-            });
-
-            if (_ayarlar.FareCikisGecikmesiMs <= 250) cmbGecikme.SelectedIndex = 0;
-            else if (_ayarlar.FareCikisGecikmesiMs <= 400) cmbGecikme.SelectedIndex = 1;
-            else if (_ayarlar.FareCikisGecikmesiMs <= 600) cmbGecikme.SelectedIndex = 2;
-            else cmbGecikme.SelectedIndex = 3;
-
-            cmbGecikme.SelectedIndexChanged += (s, e) => AyarlariGuncelle();
-
             lblAyarKaydedildi = new Label()
             {
                 Text = "✔ Ayarlar kaydedildi",
-                Location = new Point(580, 60),
+                Location = new Point(380, 10),
                 AutoSize = true,
                 ForeColor = Color.FromArgb(74, 222, 128),
                 Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
@@ -3792,7 +3726,7 @@ namespace HizliMenuApp
             chkBaslangictaCalistir = new CheckBox()
             {
                 Text = "🚀 Windows açılışında arka planda başlat",
-                Location = new Point(440, 82),
+                Location = new Point(16, 38),
                 AutoSize = true,
                 Checked = _ayarlar.BaslangictaCalistir,
                 ForeColor = Color.FromArgb(230, 230, 240),
@@ -3805,7 +3739,7 @@ namespace HizliMenuApp
             chkKlavyeKisayolu = new CheckBox()
             {
                 Text = "⌨️ Global Kısayol:",
-                Location = new Point(16, 116),
+                Location = new Point(16, 72),
                 AutoSize = true,
                 Checked = _ayarlar.GlobalKlavyeKisayolu,
                 ForeColor = Color.FromArgb(120, 200, 255),
@@ -3817,7 +3751,7 @@ namespace HizliMenuApp
             chkCtrl = new CheckBox()
             {
                 Text = "Ctrl",
-                Location = new Point(155, 116),
+                Location = new Point(155, 72),
                 AutoSize = true,
                 Checked = _ayarlar.KisayolCtrl,
                 ForeColor = Color.White,
@@ -3829,7 +3763,7 @@ namespace HizliMenuApp
             chkShift = new CheckBox()
             {
                 Text = "Shift",
-                Location = new Point(210, 116),
+                Location = new Point(210, 72),
                 AutoSize = true,
                 Checked = _ayarlar.KisayolShift,
                 ForeColor = Color.White,
@@ -3841,7 +3775,7 @@ namespace HizliMenuApp
             chkAlt = new CheckBox()
             {
                 Text = "Alt",
-                Location = new Point(270, 116),
+                Location = new Point(270, 72),
                 AutoSize = true,
                 Checked = _ayarlar.KisayolAlt,
                 ForeColor = Color.White,
@@ -3853,7 +3787,7 @@ namespace HizliMenuApp
             chkWin = new CheckBox()
             {
                 Text = "Win",
-                Location = new Point(320, 116),
+                Location = new Point(320, 72),
                 AutoSize = true,
                 Checked = _ayarlar.KisayolWin,
                 ForeColor = Color.White,
@@ -3865,7 +3799,7 @@ namespace HizliMenuApp
             Label lblArti = new Label()
             {
                 Text = "+",
-                Location = new Point(373, 116),
+                Location = new Point(373, 72),
                 AutoSize = true,
                 ForeColor = Color.FromArgb(160, 170, 190),
                 Font = new Font("Segoe UI", 9.5F, FontStyle.Bold)
@@ -3873,7 +3807,7 @@ namespace HizliMenuApp
 
             cmbTus = new ComboBox()
             {
-                Location = new Point(390, 113),
+                Location = new Point(390, 69),
                 Size = new Size(75, 26),
                 DropDownStyle = ComboBoxStyle.DropDownList,
                 BackColor = Color.FromArgb(45, 47, 58),
@@ -3903,7 +3837,7 @@ namespace HizliMenuApp
 
             lblKisayolOnizleme = new Label()
             {
-                Location = new Point(16, 280),
+                Location = new Point(16, 114),
                 Size = new Size(200, 28),
                 TextAlign = ContentAlignment.MiddleCenter,
                 BackColor = Color.FromArgb(24, 25, 34),
@@ -3915,7 +3849,7 @@ namespace HizliMenuApp
             btnTusYakala = new Button()
             {
                 Text = "🎙️ Tuşa Basarak Ata",
-                Location = new Point(226, 280),
+                Location = new Point(226, 114),
                 Size = new Size(150, 28),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(45, 60, 95),
@@ -3993,11 +3927,6 @@ namespace HizliMenuApp
             };
 
             pnlAyarlar.Controls.Add(lblAyarBaslik);
-            pnlAyarlar.Controls.Add(chkOtoKapat);
-            pnlAyarlar.Controls.Add(chkAnindaAc);
-            pnlAyarlar.Controls.Add(chkDogrudanArama);
-            pnlAyarlar.Controls.Add(lblGecikme);
-            pnlAyarlar.Controls.Add(cmbGecikme);
             pnlAyarlar.Controls.Add(lblAyarKaydedildi);
             pnlAyarlar.Controls.Add(chkBaslangictaCalistir);
             pnlAyarlar.Controls.Add(chkKlavyeKisayolu);
@@ -4014,7 +3943,7 @@ namespace HizliMenuApp
 
             Panel pnlGruplar = new Panel()
             {
-                Location = new Point(16, 414),
+                Location = new Point(16, 248),
                 Size = new Size(532, 110),
                 BackColor = Color.FromArgb(32, 33, 42)
             };
@@ -4072,18 +4001,25 @@ namespace HizliMenuApp
                 var liste = Yardimci.GruplariYukle();
                 liste.RemoveAll(x => string.Equals(x, secili, StringComparison.OrdinalIgnoreCase));
                 Yardimci.GruplariKaydet(liste);
+                var map = Yardimci.ProgramGruplariniYukle();
+                List<string> silinecekler = new List<string>();
+                foreach (var kv in map)
+                {
+                    if (string.Equals(kv.Value, secili, StringComparison.OrdinalIgnoreCase)) silinecekler.Add(kv.Key);
+                }
+                foreach (string k in silinecekler) Yardimci.ProgramGrubuAta(k, "");
                 lstGrupTanim.Items.Remove(lstGrupTanim.SelectedItem);
             };
 
             pnlGruplar.Controls.AddRange(new Control[] { lblGrupBaslik, lstGrupTanim, txtGrupAdi, btnGrupEkle, btnGrupSil });
 
-            Button btnYedekAl = ModernButon("💾 Yedek Al", new Point(16, 534), new Size(125, 36), Color.FromArgb(45, 90, 155));
+            Button btnYedekAl = ModernButon("💾 Yedek Al", new Point(16, 368), new Size(125, 36), Color.FromArgb(45, 90, 155));
             btnYedekAl.Click += (s, e) => Yedekle();
 
-            Button btnYedekYukle = ModernButon("📂 Geri Yükle", new Point(149, 534), new Size(130, 36), Color.FromArgb(60, 70, 95));
+            Button btnYedekYukle = ModernButon("📂 Geri Yükle", new Point(149, 368), new Size(130, 36), Color.FromArgb(60, 70, 95));
             btnYedekYukle.Click += (s, e) => GeriYukle();
 
-            Button btnUstGorevCubugu = ModernButon("📌 Görev Çubuğuna Sabitle", new Point(287, 534), new Size(261, 36), Color.FromArgb(0, 120, 212));
+            Button btnUstGorevCubugu = ModernButon("📌 Görev Çubuğuna Sabitle", new Point(287, 368), new Size(261, 36), Color.FromArgb(0, 120, 212));
             btnUstGorevCubugu.Click += (s, e) => AnaMenuyuGorevCubugunaSabitle();
 
             this.Controls.AddRange(new Control[] {
@@ -4122,11 +4058,8 @@ namespace HizliMenuApp
             bool eskiKisayol = _ayarlar.GlobalKlavyeKisayolu;
             bool yeniKisayol = chkKlavyeKisayolu.Checked;
 
-            _ayarlar.FareUzerindenCikincaKapat = chkOtoKapat.Checked;
-            _ayarlar.FareyleUzerineGelinceOtomatikAc = chkAnindaAc.Checked;
             _ayarlar.GlobalKlavyeKisayolu = yeniKisayol;
             _ayarlar.BaslangictaCalistir = chkBaslangictaCalistir.Checked;
-            _ayarlar.DogrudanAramaAc = chkDogrudanArama.Checked;
 
             _ayarlar.KisayolCtrl = chkCtrl.Checked;
             _ayarlar.KisayolShift = chkShift.Checked;
@@ -4136,12 +4069,6 @@ namespace HizliMenuApp
             {
                 _ayarlar.KisayolTus = cmbTus.SelectedItem.ToString();
             }
-
-            int secilenIndex = cmbGecikme.SelectedIndex;
-            if (secilenIndex == 0) _ayarlar.FareCikisGecikmesiMs = 200;
-            else if (secilenIndex == 1) _ayarlar.FareCikisGecikmesiMs = 350;
-            else if (secilenIndex == 2) _ayarlar.FareCikisGecikmesiMs = 500;
-            else _ayarlar.FareCikisGecikmesiMs = 800;
 
             _ayarlar.Kaydet();
             Yardimci.BaslangicKisayolGuncelle(_ayarlar.BaslangictaCalistir);
@@ -4278,11 +4205,8 @@ namespace HizliMenuApp
                         {
                             Yardimci.YedekGeriYukle(ofd.FileName);
                             _ayarlar = MenuAyarlari.Yukle();
-                            chkOtoKapat.Checked = _ayarlar.FareUzerindenCikincaKapat;
-                            chkAnindaAc.Checked = _ayarlar.FareyleUzerineGelinceOtomatikAc;
                             chkKlavyeKisayolu.Checked = _ayarlar.GlobalKlavyeKisayolu;
                             chkBaslangictaCalistir.Checked = _ayarlar.BaslangictaCalistir;
-                            chkDogrudanArama.Checked = _ayarlar.DogrudanAramaAc;
                             chkCtrl.Checked = _ayarlar.KisayolCtrl;
                             chkShift.Checked = _ayarlar.KisayolShift;
                             chkAlt.Checked = _ayarlar.KisayolAlt;
