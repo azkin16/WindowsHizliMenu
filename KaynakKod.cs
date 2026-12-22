@@ -2061,15 +2061,17 @@ namespace HizliMenuApp
 
         protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
         {
-            if (e.Item is ToolStripMenuItem) return;
-
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
             Point middle = new Point(e.ArrowRectangle.Left + e.ArrowRectangle.Width / 2,
                                      e.ArrowRectangle.Top + e.ArrowRectangle.Height / 2);
 
-            using (Pen p = new Pen(Color.FromArgb(200, 205, 215), 1.6f))
+            Color arrowCol = (e.Item != null && e.Item.Selected)
+                ? Color.FromArgb(120, 205, 255)
+                : Color.FromArgb(190, 200, 220);
+
+            using (Pen p = new Pen(arrowCol, 1.8f))
             {
                 p.StartCap = LineCap.Round;
                 p.EndCap = LineCap.Round;
@@ -2132,7 +2134,9 @@ namespace HizliMenuApp
         private HashSet<string> _favoriler = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private Dictionary<string, int> _kullanimSayilari = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private bool _sadeceFavoriler = true;
+        private string _seciliGrupFiltre = "";
         private Button _btnFavori;
+        private Button _btnGrupFiltre;
 
         private const int CS_DROPSHADOW = 0x00020000;
         protected override CreateParams CreateParams
@@ -2209,7 +2213,7 @@ namespace HizliMenuApp
             _txtArama = new TextBox
             {
                 Location = new Point(38, 10),
-                Size = new Size(292, 24),
+                Size = new Size(260, 24),
                 BorderStyle = BorderStyle.None,
                 BackColor = Color.FromArgb(36, 38, 48),
                 ForeColor = Color.White,
@@ -2217,6 +2221,67 @@ namespace HizliMenuApp
             };
 
             ToolTip tip = new ToolTip();
+
+            _btnGrupFiltre = new Button
+            {
+                Text = "🏷️",
+                Location = new Point(302, 7),
+                Size = new Size(28, 28),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.Transparent,
+                ForeColor = Color.FromArgb(180, 190, 215),
+                Font = new Font("Segoe UI Emoji", 10.5F),
+                Cursor = Cursors.Hand
+            };
+            _btnGrupFiltre.FlatAppearance.BorderSize = 0;
+            _btnGrupFiltre.FlatAppearance.MouseOverBackColor = Color.FromArgb(50, 55, 75);
+            tip.SetToolTip(_btnGrupFiltre, "Gruba Göre Filtrele");
+            _btnGrupFiltre.Click += (s, e) =>
+            {
+                Windows11ContextMenuStrip menu = new Windows11ContextMenuStrip();
+                menu.Renderer = new Windows11DarkMenuRenderer();
+                menu.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
+                menu.ForeColor = Color.White;
+                menu.Padding = new Padding(4, 5, 4, 5);
+
+                ToolStripMenuItem miTumu = new ToolStripMenuItem((string.IsNullOrEmpty(_seciliGrupFiltre) ? "✓ " : "") + "Tümü");
+                miTumu.ForeColor = string.IsNullOrEmpty(_seciliGrupFiltre) ? Color.FromArgb(120, 220, 140) : Color.White;
+                miTumu.Click += (ms, me) =>
+                {
+                    _seciliGrupFiltre = "";
+                    _btnGrupFiltre.ForeColor = Color.FromArgb(180, 190, 215);
+                    Filtrele();
+                };
+                menu.Items.Add(miTumu);
+                menu.Items.Add(new ToolStripSeparator());
+
+                var gruplar = Yardimci.GruplariYukle();
+                if (gruplar.Count == 0)
+                {
+                    menu.Items.Add(new ToolStripMenuItem("(Ayarlardan grup ekleyin)") { Enabled = false });
+                }
+                else
+                {
+                    foreach (string g in gruplar)
+                    {
+                        string grp = g;
+                        bool secili = string.Equals(_seciliGrupFiltre, grp, StringComparison.OrdinalIgnoreCase);
+                        ToolStripMenuItem miG = new ToolStripMenuItem((secili ? "✓ " : "") + grp);
+                        miG.ForeColor = secili ? Color.FromArgb(120, 220, 140) : Color.White;
+                        miG.Click += (ms, me) =>
+                        {
+                            _seciliGrupFiltre = grp;
+                            _btnGrupFiltre.ForeColor = Color.FromArgb(140, 200, 255);
+                            Filtrele();
+                        };
+                        menu.Items.Add(miG);
+                    }
+                }
+
+                _sagTikMenuAcik = true;
+                menu.Closed += (ms, me) => { _sagTikMenuAcik = false; };
+                menu.Show(_btnGrupFiltre, new Point(0, _btnGrupFiltre.Height));
+            };
 
             _btnFavori = new Button
             {
@@ -2277,6 +2342,7 @@ namespace HizliMenuApp
 
             pnlArama.Controls.Add(lblIkon);
             pnlArama.Controls.Add(_txtArama);
+            pnlArama.Controls.Add(_btnGrupFiltre);
             pnlArama.Controls.Add(_btnFavori);
             FavorileriYukle();
             KullanimSayilariniYukle();
@@ -2660,19 +2726,66 @@ namespace HizliMenuApp
         private Rectangle FavoriIkonAlani(Rectangle itemBounds, AramaOgesi prog)
         {
             int starSize = 24;
-            int rightEdge = itemBounds.Right - 12;
-            if (prog != null && !string.IsNullOrEmpty(prog.Kategori))
-            {
-                using (Font fKat = new Font("Segoe UI", 8.2F, FontStyle.Regular))
-                {
-                    Size katSz = TextRenderer.MeasureText(prog.Kategori, fKat);
-                    int badgeW = katSz.Width + 12;
-                    rightEdge = itemBounds.Right - badgeW - 12 - 6;
-                }
-            }
-            int starX = rightEdge - starSize;
+            int starX = itemBounds.Right - 108;
             int starY = itemBounds.Y + (itemBounds.Height - starSize) / 2;
             return new Rectangle(starX, starY, starSize, starSize);
+        }
+
+        private static void GrupRozetRenkleriGetir(string kategori, out Color arkaPlan, out Color kenarlik, out Color yazi)
+        {
+            if (string.Equals(kategori, "Windows", StringComparison.OrdinalIgnoreCase))
+            {
+                arkaPlan = Color.FromArgb(40, 43, 56);
+                kenarlik = Color.FromArgb(65, 70, 88);
+                yazi = Color.FromArgb(170, 175, 195);
+                return;
+            }
+            if (string.Equals(kategori, "Sistem", StringComparison.OrdinalIgnoreCase))
+            {
+                arkaPlan = Color.FromArgb(68, 36, 42);
+                kenarlik = Color.FromArgb(135, 65, 78);
+                yazi = Color.FromArgb(245, 165, 175);
+                return;
+            }
+            if (string.Equals(kategori, "Hesapla", StringComparison.OrdinalIgnoreCase))
+            {
+                arkaPlan = Color.FromArgb(35, 62, 52);
+                kenarlik = Color.FromArgb(65, 130, 105);
+                yazi = Color.FromArgb(145, 235, 195);
+                return;
+            }
+
+            Color[] bgPalet = new Color[]
+            {
+                Color.FromArgb(34, 54, 82),  // Mavi
+                Color.FromArgb(32, 66, 58),  // Zümrüt
+                Color.FromArgb(56, 42, 82),  // Mor
+                Color.FromArgb(72, 54, 32),  // Amber
+                Color.FromArgb(30, 64, 76)   // Turkuaz
+            };
+            Color[] brdPalet = new Color[]
+            {
+                Color.FromArgb(65, 110, 170),
+                Color.FromArgb(55, 130, 110),
+                Color.FromArgb(110, 80, 165),
+                Color.FromArgb(145, 105, 55),
+                Color.FromArgb(55, 125, 150)
+            };
+            Color[] txtPalet = new Color[]
+            {
+                Color.FromArgb(150, 200, 255),
+                Color.FromArgb(140, 230, 205),
+                Color.FromArgb(195, 170, 255),
+                Color.FromArgb(245, 200, 130),
+                Color.FromArgb(140, 220, 245)
+            };
+
+            int h = 0;
+            foreach (char c in (kategori ?? "")) h = (h * 31) + char.ToLowerInvariant(c);
+            int idx = Math.Abs(h) % bgPalet.Length;
+            arkaPlan = bgPalet[idx];
+            kenarlik = brdPalet[idx];
+            yazi = txtPalet[idx];
         }
 
         private void KullanimSayilariniYukle()
@@ -2789,11 +2902,15 @@ namespace HizliMenuApp
             {
                 string aranan = (_txtArama.Text ?? "").Trim();
 
+                List<AramaOgesi> temelHavuz = !string.IsNullOrEmpty(_seciliGrupFiltre)
+                    ? _tumProgramlar.FindAll(p => string.Equals(p.Kategori, _seciliGrupFiltre, StringComparison.OrdinalIgnoreCase))
+                    : _tumProgramlar;
+
                 if (string.IsNullOrEmpty(aranan))
                 {
-                    List<AramaOgesi> kaynak = _sadeceFavoriler
-                        ? _tumProgramlar.FindAll(p => FavoriMi(p))
-                        : _tumProgramlar;
+                    List<AramaOgesi> kaynak = (_sadeceFavoriler && string.IsNullOrEmpty(_seciliGrupFiltre))
+                        ? temelHavuz.FindAll(p => FavoriMi(p))
+                        : temelHavuz;
                     _filtrelenenler = new List<AramaOgesi>(kaynak);
                     _filtrelenenler.Sort((a, b) =>
                     {
@@ -2806,7 +2923,7 @@ namespace HizliMenuApp
                 else
                 {
                     string arananNorm = TurkceNormalize(aranan);
-                    _filtrelenenler = _tumProgramlar.FindAll(p =>
+                    _filtrelenenler = temelHavuz.FindAll(p =>
                     {
                         if (FuzzyEslesirMi(p.Ad, arananNorm)) return true;
                         if (FuzzyEslesirMi(p.Kategori, arananNorm)) return true;
@@ -2940,26 +3057,29 @@ namespace HizliMenuApp
                 string katText = prog.Kategori;
                 Font fKat = new Font("Segoe UI", 8.2F, FontStyle.Regular);
                 Size katSz = TextRenderer.MeasureText(katText, fKat);
-                int badgeW = katSz.Width + 12;
+                int badgeW = Math.Min(katSz.Width + 12, 74);
                 int badgeH = 20;
-                int badgeX = e.Bounds.Right - badgeW - 12;
+                int badgeX = e.Bounds.Right - badgeW - 10;
                 int badgeY = e.Bounds.Y + (e.Bounds.Height - badgeH) / 2;
+
+                Color rBg, rBrd, rTxt;
+                GrupRozetRenkleriGetir(katText, out rBg, out rBrd, out rTxt);
 
                 using (GraphicsPath pPill = Yardimci.YuvarlakDikdortgen(badgeX, badgeY, badgeW, badgeH, 4))
                 {
-                    using (SolidBrush bPill = new SolidBrush(Color.FromArgb(40, 43, 56)))
+                    using (SolidBrush bPill = new SolidBrush(rBg))
                     {
                         g.FillPath(bPill, pPill);
                     }
-                    using (Pen penPill = new Pen(Color.FromArgb(65, 70, 88), 1))
+                    using (Pen penPill = new Pen(rBrd, 1))
                     {
                         g.DrawPath(penPill, pPill);
                     }
                 }
 
                 TextRenderer.DrawText(g, katText, fKat,
-                    new Rectangle(badgeX, badgeY, badgeW, badgeH), Color.FromArgb(170, 175, 195),
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                    new Rectangle(badgeX, badgeY, badgeW, badgeH), rTxt,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             }
         }
 
@@ -3134,7 +3254,12 @@ namespace HizliMenuApp
                 miFav.ForeColor = Color.FromArgb(255, 210, 70);
                 miFav.Click += (s, e) => FavoriDegistir(oge);
 
-                ToolStripMenuItem miGrup = new ToolStripMenuItem("📁 Gruba Ekle");
+                var ozelGruplar = Yardimci.ProgramGruplariniYukle();
+                string atanmisGrup = null;
+                ozelGruplar.TryGetValue(OgeAnahtari(oge), out atanmisGrup);
+                bool gruptaMi = !string.IsNullOrEmpty(atanmisGrup);
+
+                ToolStripMenuItem miGrup = new ToolStripMenuItem(gruptaMi ? ("🏷️ Grubu Değiştir (" + atanmisGrup + ")") : "🏷️ Gruba Ekle");
                 miGrup.ForeColor = Color.FromArgb(140, 200, 255);
                 var gruplar = Yardimci.GruplariYukle();
                 if (gruplar.Count == 0)
@@ -3147,7 +3272,7 @@ namespace HizliMenuApp
                     foreach (string g in gruplar)
                     {
                         string grupAdi = g;
-                        bool seciliGrup = string.Equals(oge.Kategori, grupAdi, StringComparison.OrdinalIgnoreCase);
+                        bool seciliGrup = string.Equals(atanmisGrup, grupAdi, StringComparison.OrdinalIgnoreCase);
                         ToolStripMenuItem miAlt = new ToolStripMenuItem((seciliGrup ? "✓ " : "") + grupAdi);
                         miAlt.ForeColor = seciliGrup ? Color.FromArgb(120, 220, 140) : Color.White;
                         miAlt.Click += (s, e) =>
@@ -3158,16 +3283,19 @@ namespace HizliMenuApp
                         };
                         miGrup.DropDownItems.Add(miAlt);
                     }
-                    miGrup.DropDownItems.Add(new ToolStripSeparator());
-                    ToolStripMenuItem miGrupCikar = new ToolStripMenuItem("✖ Gruptan Çıkar");
-                    miGrupCikar.ForeColor = Color.FromArgb(240, 120, 120);
-                    miGrupCikar.Click += (s, e) =>
+                    if (gruptaMi)
                     {
-                        Yardimci.ProgramGrubuAta(OgeAnahtari(oge), "");
-                        oge.Kategori = "";
-                        _lstSonuclar.Invalidate();
-                    };
-                    miGrup.DropDownItems.Add(miGrupCikar);
+                        miGrup.DropDownItems.Add(new ToolStripSeparator());
+                        ToolStripMenuItem miGrupCikar = new ToolStripMenuItem("✖ Gruptan Çıkar");
+                        miGrupCikar.ForeColor = Color.FromArgb(240, 120, 120);
+                        miGrupCikar.Click += (s, e) =>
+                        {
+                            Yardimci.ProgramGrubuAta(OgeAnahtari(oge), "");
+                            oge.Kategori = "";
+                            _lstSonuclar.Invalidate();
+                        };
+                        miGrup.DropDownItems.Add(miGrupCikar);
+                    }
                 }
 
                 ctx.Items.Add(miAdmin);
@@ -3283,7 +3411,35 @@ namespace HizliMenuApp
 
             try
             {
-                _trayIcon.Icon = Icon.ExtractAssociatedIcon(Program.MainExe) ?? SystemIcons.Application;
+                using (Bitmap bmp = new Bitmap(32, 32))
+                using (Graphics g = Graphics.FromImage(bmp))
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    using (GraphicsPath bg = Yardimci.YuvarlakDikdortgen(2, 2, 28, 28, 7))
+                    using (LinearGradientBrush br = new LinearGradientBrush(
+                        new Rectangle(0, 0, 32, 32),
+                        Color.FromArgb(0, 145, 255),
+                        Color.FromArgb(0, 90, 200),
+                        45f))
+                    {
+                        g.FillPath(br, bg);
+                    }
+                    // Beyaz şimşek (hızlı başlatıcı) ikonu
+                    Point[] bolt = new Point[]
+                    {
+                        new Point(18, 6),
+                        new Point(9, 17),
+                        new Point(15, 17),
+                        new Point(14, 26),
+                        new Point(23, 15),
+                        new Point(17, 15)
+                    };
+                    using (SolidBrush wb = new SolidBrush(Color.White))
+                    {
+                        g.FillPolygon(wb, bolt);
+                    }
+                    _trayIcon.Icon = Icon.FromHandle(bmp.GetHicon());
+                }
             }
             catch
             {

@@ -58,7 +58,9 @@ if ($proc.ExitCode -ne 0 -or -not (Test-Path $outExe)) {
     exit 1
 }
 
-Copy-Item $outExe "C:\HizliMenu\HizliMenuV4.exe" -Force
+if (Test-Path "C:\HizliMenu\HizliMenuV4.exe") {
+    Remove-Item "C:\HizliMenu\HizliMenuV4.exe" -Force -ErrorAction SilentlyContinue
+}
 
 $vbsCode = @'
 Dim objShell, i, argStr, arg, cmd
