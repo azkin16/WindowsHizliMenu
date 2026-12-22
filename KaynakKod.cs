@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -28,7 +28,7 @@ namespace HizliMenuApp
         public bool KisayolShift { get; set; } = true;
         public bool KisayolAlt { get; set; } = false;
         public bool KisayolWin { get; set; } = false;
-        public string KisayolTus { get; set; } = "Q";
+        public string KisayolTus { get; set; } = "A";
 
         public string KisayolMetni
         {
@@ -39,7 +39,7 @@ namespace HizliMenuApp
                 if (KisayolShift) parts.Add("Shift");
                 if (KisayolAlt) parts.Add("Alt");
                 if (KisayolWin) parts.Add("Win");
-                string tus = string.IsNullOrEmpty(KisayolTus) ? "Q" : KisayolTus.Trim();
+                string tus = string.IsNullOrEmpty(KisayolTus) ? "A" : KisayolTus.Trim();
                 parts.Add(tus);
                 return string.Join(" + ", parts);
             }
@@ -64,7 +64,7 @@ namespace HizliMenuApp
         {
             get
             {
-                if (string.IsNullOrEmpty(KisayolTus)) return Keys.Q;
+                if (string.IsNullOrEmpty(KisayolTus)) return Keys.A;
                 string t = KisayolTus.Trim();
                 if (t.Length == 1 && char.IsDigit(t[0]))
                 {
@@ -76,7 +76,7 @@ namespace HizliMenuApp
                 }
                 catch
                 {
-                    return Keys.Q;
+                    return Keys.A;
                 }
             }
         }
@@ -144,7 +144,7 @@ namespace HizliMenuApp
                                 "KisayolShift=" + KisayolShift.ToString() + "\r\n" +
                                 "KisayolAlt=" + KisayolAlt.ToString() + "\r\n" +
                                 "KisayolWin=" + KisayolWin.ToString() + "\r\n" +
-                                "KisayolTus=" + (KisayolTus ?? "Q") + "\r\n";
+                                "KisayolTus=" + (KisayolTus ?? "A") + "\r\n";
                 File.WriteAllText(AyarDosyasi, icerik);
             }
             catch { }
@@ -204,7 +204,10 @@ namespace HizliMenuApp
 
                 if (Directory.Exists(targetDir))
                 {
-                    MenuHost.Goster(targetDir, isRoot: false, ayarlar: ayarlar);
+                    using (HizliMenuAramaFormu aramaForm = new HizliMenuAramaFormu(Cursor.Position, BaseDir, ayarlar))
+                    {
+                        aramaForm.ShowDialog();
+                    }
                     return;
                 }
             }
@@ -272,32 +275,10 @@ namespace HizliMenuApp
                 }
             }
 
-            if (!string.IsNullOrEmpty(hedefKategori))
+            // 3. VARSAYILAN: SPOTLIGHT ARAMA AÇ
+            using (HizliMenuAramaFormu aramaForm = new HizliMenuAramaFormu(Cursor.Position, BaseDir, ayarlar))
             {
-                string targetDir = Path.Combine(BaseDir, hedefKategori);
-                if (Directory.Exists(targetDir))
-                {
-                    MenuHost.Goster(targetDir, isRoot: false, ayarlar: ayarlar);
-                    return;
-                }
-                else if (Directory.Exists(hedefKategori))
-                {
-                    MenuHost.Goster(hedefKategori, isRoot: false, ayarlar: ayarlar);
-                    return;
-                }
-            }
-
-            // 3. VARSAYILAN: SPOTLIGHT ARAMA VEYA KLASİK MENÜYÜ AÇ
-            if (ayarlar.DogrudanAramaAc)
-            {
-                using (HizliMenuAramaFormu aramaForm = new HizliMenuAramaFormu(Cursor.Position, BaseDir, ayarlar))
-                {
-                    aramaForm.ShowDialog();
-                }
-            }
-            else
-            {
-                MenuHost.Goster(BaseDir, isRoot: true, ayarlar: ayarlar);
+                aramaForm.ShowDialog();
             }
         }
     }
@@ -718,6 +699,143 @@ namespace HizliMenuApp
 
         private static readonly Dictionary<string, Bitmap> IkonOnbellegi = new Dictionary<string, Bitmap>(StringComparer.OrdinalIgnoreCase);
 
+        public static readonly string GruplarDosyasi = Path.Combine(Program.AppFolder, "gruplar.txt");
+        public static readonly string ProgramGruplariDosyasi = Path.Combine(Program.AppFolder, "program_gruplari.txt");
+
+        public static List<string> GruplariYukle()
+        {
+            List<string> liste = new List<string>();
+            try
+            {
+                if (File.Exists(GruplarDosyasi))
+                {
+                    foreach (string s in File.ReadAllLines(GruplarDosyasi))
+                    {
+                        string t = (s ?? "").Trim();
+                        if (!string.IsNullOrEmpty(t) && !liste.Exists(x => string.Equals(x, t, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            liste.Add(t);
+                        }
+                    }
+                }
+            }
+            catch { }
+            return liste;
+        }
+
+        public static void GruplariKaydet(List<string> gruplar)
+        {
+            try
+            {
+                string dir = Path.GetDirectoryName(GruplarDosyasi);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                File.WriteAllLines(GruplarDosyasi, gruplar ?? new List<string>());
+            }
+            catch { }
+        }
+
+        public static Dictionary<string, string> ProgramGruplariniYukle()
+        {
+            Dictionary<string, string> map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                if (File.Exists(ProgramGruplariDosyasi))
+                {
+                    foreach (string s in File.ReadAllLines(ProgramGruplariDosyasi))
+                    {
+                        if (string.IsNullOrWhiteSpace(s)) continue;
+                        int sep = s.LastIndexOf('|');
+                        if (sep > 0)
+                        {
+                            string key = s.Substring(0, sep).Trim();
+                            string grp = s.Substring(sep + 1).Trim();
+                            if (!string.IsNullOrEmpty(key) && !string.IsNullOrEmpty(grp))
+                            {
+                                map[key] = grp;
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+            return map;
+        }
+
+        public static void ProgramGrubuAta(string anahtar, string grupAdi)
+        {
+            if (string.IsNullOrEmpty(anahtar)) return;
+            var map = ProgramGruplariniYukle();
+            if (string.IsNullOrWhiteSpace(grupAdi)) map.Remove(anahtar);
+            else map[anahtar] = grupAdi.Trim();
+            try
+            {
+                string dir = Path.GetDirectoryName(ProgramGruplariDosyasi);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                List<string> lines = new List<string>();
+                foreach (var kv in map) lines.Add(kv.Key + "|" + kv.Value);
+                File.WriteAllLines(ProgramGruplariDosyasi, lines);
+            }
+            catch { }
+        }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+        private static extern void SHCreateItemFromParsingName(
+            [MarshalAs(UnmanagedType.LPWStr)] string pszPath,
+            IntPtr pbc,
+            [MarshalAs(UnmanagedType.LPStruct)] Guid riid,
+            [MarshalAs(UnmanagedType.Interface)] out IShellItemImageFactory ppv);
+
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteObject(IntPtr hObject);
+
+        [ComImport]
+        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        [Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b")]
+        private interface IShellItemImageFactory
+        {
+            [PreserveSig]
+            int GetImage(SIZE size, int flags, out IntPtr phbm);
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct SIZE
+        {
+            public int cx;
+            public int cy;
+            public SIZE(int cx, int cy) { this.cx = cx; this.cy = cy; }
+        }
+
+        private static Bitmap ShellAppsFolderIkonuGetir(string shellYol)
+        {
+            try
+            {
+                IShellItemImageFactory factory;
+                SHCreateItemFromParsingName(shellYol, IntPtr.Zero, typeof(IShellItemImageFactory).GUID, out factory);
+                if (factory != null)
+                {
+                    IntPtr hBitmap = IntPtr.Zero;
+                    // SIIGBF_BIGGERSIZEOK (0x01) | SIIGBF_ICONONLY (0x04) = 0x05
+                    int hr = factory.GetImage(new SIZE(32, 32), 0x05, out hBitmap);
+                    if (hr == 0 && hBitmap != IntPtr.Zero)
+                    {
+                        try
+                        {
+                            using (Bitmap bmp = Image.FromHbitmap(hBitmap))
+                            {
+                                return new Bitmap(bmp);
+                            }
+                        }
+                        finally
+                        {
+                            DeleteObject(hBitmap);
+                        }
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
         public static Bitmap IkonGetir(string ozelIkonYolu, string varsayilanHedef)
         {
             string key = (ozelIkonYolu ?? "") + "|" + (varsayilanHedef ?? "");
@@ -789,7 +907,7 @@ namespace HizliMenuApp
                 }
                 else if (varsayilanHedef.StartsWith("shell:AppsFolder\\", StringComparison.OrdinalIgnoreCase))
                 {
-                    sonuc = MagazaIkonuCiz();
+                    sonuc = ShellAppsFolderIkonuGetir(varsayilanHedef) ?? MagazaIkonuCiz();
                 }
             }
 
@@ -1893,7 +2011,7 @@ namespace HizliMenuApp
 
         protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
         {
-            if (e.Item is HizliMenuAltCubukItem) return;
+            if (e.Item is ToolStripMenuItem) return;
 
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -1920,7 +2038,6 @@ namespace HizliMenuApp
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
         {
-            if (e.Item is HizliMenuAltCubukItem) return;
             e.TextColor = e.Item.Enabled ? e.TextColor : KoyuMenuRenkleri.PasifYaziRengi;
             e.TextFont = e.Item.Font;
             e.TextFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
@@ -1932,7 +2049,6 @@ namespace HizliMenuApp
 
         protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
         {
-            if (e.Item is HizliMenuAltCubukItem) return;
             if (e.Image != null)
             {
                 e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
@@ -1945,7 +2061,7 @@ namespace HizliMenuApp
 
         protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
         {
-            if (e.Item is HizliMenuAltCubukItem) return;
+            if (e.Item is ToolStripMenuItem) return;
 
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -1995,733 +2111,6 @@ namespace HizliMenuApp
         public override string ToString() { return Ad + " (" + Kategori + ")"; }
     }
 
-    public class HizliMenuAltCubukItem : ToolStripMenuItem
-    {
-        private bool _solHover = false;
-        private bool _sagHover = false;
-        private bool _solBasildi = false;
-        private bool _sagBasildi = false;
-
-        public event EventHandler AramaTiklandi;
-        public event EventHandler DuzenleTiklandi;
-
-        public HizliMenuAltCubukItem()
-        {
-            this.AutoSize = true;
-            this.Text = "          🔍  Ara...                  ";
-            this.Padding = new Padding(0, 4, 0, 4);
-        }
-
-        public override Size GetPreferredSize(Size constrainingSize)
-        {
-            Size baseSize = base.GetPreferredSize(constrainingSize);
-            return new Size(baseSize.Width, 38);
-        }
-
-        private int PadX { get { return 8; } }
-        private int PadY { get { return 4; } }
-        private int SagButonGenislik { get { return 34; } }
-        private int Bosluk { get { return 6; } }
-
-        private Rectangle SolButonRect
-        {
-            get
-            {
-                int w = this.Width;
-                int h = this.Height;
-                int sagW = SagButonGenislik;
-                int x = PadX;
-                int y = PadY;
-                int solW = Math.Max(40, w - (PadX * 2) - sagW - Bosluk);
-                int butonH = Math.Max(20, h - (PadY * 2));
-                return new Rectangle(x, y, solW, butonH);
-            }
-        }
-
-        private Rectangle SagButonRect
-        {
-            get
-            {
-                int w = this.Width;
-                int h = this.Height;
-                int sagW = SagButonGenislik;
-                int x = w - PadX - sagW;
-                int y = PadY;
-                int butonH = Math.Max(20, h - (PadY * 2));
-                return new Rectangle(x, y, sagW, butonH);
-            }
-        }
-
-        protected override void OnMouseMove(MouseEventArgs mea)
-        {
-            base.OnMouseMove(mea);
-            bool eskiSol = _solHover;
-            bool eskiSag = _sagHover;
-
-            _solHover = SolButonRect.Contains(mea.Location);
-            _sagHover = SagButonRect.Contains(mea.Location);
-
-            if (_solHover || _sagHover)
-            {
-                if (this.Owner != null) this.Owner.Cursor = Cursors.Hand;
-            }
-            else
-            {
-                if (this.Owner != null) this.Owner.Cursor = Cursors.Default;
-            }
-
-            if (_solHover != eskiSol || _sagHover != eskiSag)
-            {
-                Invalidate();
-            }
-        }
-
-        protected override void OnMouseLeave(EventArgs e)
-        {
-            base.OnMouseLeave(e);
-            if (this.Owner != null) this.Owner.Cursor = Cursors.Default;
-            if (_solHover || _sagHover || _solBasildi || _sagBasildi)
-            {
-                _solHover = false;
-                _sagHover = false;
-                _solBasildi = false;
-                _sagBasildi = false;
-                Invalidate();
-            }
-        }
-
-        protected override void OnMouseDown(MouseEventArgs mea)
-        {
-            base.OnMouseDown(mea);
-            if (mea.Button == MouseButtons.Left)
-            {
-                if (SolButonRect.Contains(mea.Location))
-                {
-                    _solBasildi = true;
-                    Invalidate();
-                }
-                else if (SagButonRect.Contains(mea.Location))
-                {
-                    _sagBasildi = true;
-                    Invalidate();
-                }
-            }
-        }
-
-        protected override void OnMouseUp(MouseEventArgs mea)
-        {
-            base.OnMouseUp(mea);
-            bool solTik = _solBasildi && SolButonRect.Contains(mea.Location);
-            bool sagTik = _sagBasildi && SagButonRect.Contains(mea.Location);
-
-            _solBasildi = false;
-            _sagBasildi = false;
-            Invalidate();
-
-            if (solTik)
-            {
-                AramaTiklandi?.Invoke(this, EventArgs.Empty);
-            }
-            else if (sagTik)
-            {
-                DuzenleTiklandi?.Invoke(this, EventArgs.Empty);
-            }
-        }
-
-        protected override void OnClick(EventArgs e)
-        {
-            // Menünün rastgele otomatik kapanmasını engellemek için base çağrılmaz.
-            // Tıklamalar SolButonRect ve SagButonRect kontrolü ile OnMouseUp içinde işlenir.
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            Graphics g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-
-            // Arka planı koyu menü rengiyle tamamen kapla (ShowImageMargin alanını da pürüzsüzce örter)
-            using (SolidBrush bgBrush = new SolidBrush(KoyuMenuRenkleri.ArkaPlan))
-            {
-                g.FillRectangle(bgBrush, 0, 0, this.Width, this.Height);
-            }
-
-            Rectangle sol = SolButonRect;
-            Rectangle sag = SagButonRect;
-
-            // 1. SOL ARAMA BUTONU ("🔍  Ara...")
-            Color solBg = _solBasildi ? Color.FromArgb(32, 34, 44) : (_solHover ? Color.FromArgb(50, 54, 70) : Color.FromArgb(38, 40, 50));
-            Color solBorder = _solHover ? Color.FromArgb(0, 120, 212) : Color.FromArgb(60, 64, 78);
-            Color solText = _solHover ? Color.FromArgb(245, 245, 255) : Color.FromArgb(185, 190, 205);
-
-            using (GraphicsPath solPath = Yardimci.YuvarlakDikdortgen(sol.X, sol.Y, sol.Width, sol.Height, 5))
-            {
-                using (SolidBrush b = new SolidBrush(solBg))
-                {
-                    g.FillPath(b, solPath);
-                }
-                using (Pen p = new Pen(solBorder, 1f))
-                {
-                    g.DrawPath(p, solPath);
-                }
-            }
-
-            using (Font fIkon = new Font("Segoe UI Emoji", 9.5F))
-            using (Font fText = new Font("Segoe UI", 9.2F, FontStyle.Regular))
-            using (SolidBrush tBrush = new SolidBrush(solText))
-            {
-                float iconY = sol.Y + (sol.Height - 16) / 2f;
-                float textY = sol.Y + (sol.Height - 15) / 2f;
-                g.DrawString("🔍", fIkon, tBrush, sol.X + 8, iconY);
-                g.DrawString("Ara...", fText, tBrush, sol.X + 28, textY);
-            }
-
-            // 2. SAĞ DÜZENLE BUTONU (Sadece Logo ⚙)
-            Color sagBg = _sagBasildi ? Color.FromArgb(32, 34, 44) : (_sagHover ? Color.FromArgb(52, 56, 72) : Color.FromArgb(38, 40, 50));
-            Color sagBorder = _sagHover ? Color.FromArgb(255, 210, 90) : Color.FromArgb(60, 64, 78);
-            Color sagIcon = _sagHover ? Color.FromArgb(255, 225, 120) : Color.FromArgb(255, 210, 90);
-
-            using (GraphicsPath sagPath = Yardimci.YuvarlakDikdortgen(sag.X, sag.Y, sag.Width, sag.Height, 5))
-            {
-                using (SolidBrush b = new SolidBrush(sagBg))
-                {
-                    g.FillPath(b, sagPath);
-                }
-                using (Pen p = new Pen(sagBorder, 1f))
-                {
-                    g.DrawPath(p, sagPath);
-                }
-            }
-
-            using (Font fGear = new Font("Segoe UI Emoji", 11.5F))
-            using (SolidBrush gBrush = new SolidBrush(sagIcon))
-            {
-                SizeF sz = g.MeasureString("⚙", fGear);
-                float gx = sag.X + (sag.Width - sz.Width) / 2f + 1f;
-                float gy = sag.Y + (sag.Height - sz.Height) / 2f;
-                g.DrawString("⚙", fGear, gBrush, gx, gy);
-            }
-        }
-    }
-
-    public static class MenuHost
-    {
-        public static void Goster(string hedefDizin, bool isRoot, MenuAyarlari ayarlar)
-        {
-            using (MenuTasiyiciForm hostForm = new MenuTasiyiciForm(hedefDizin, isRoot, ayarlar, trayMode: false))
-            {
-                Application.Run(hostForm);
-            }
-        }
-    }
-
-    public class MenuTasiyiciForm : Form
-    {
-        private readonly string _hedefDizin;
-        private readonly bool _isRoot;
-        private readonly MenuAyarlari _ayarlar;
-        private readonly bool _trayMode;
-        private Windows11ContextMenuStrip _menu;
-        private Windows11ContextMenuStrip _aktifSagTikMenu;
-        private System.Windows.Forms.Timer _fareKontrolTimer;
-        private int _fareDisaridaGecenSureMs = 0;
-        private bool _fareMenuyeGirdi = false;
-        private int _bostaGecenSureMs = 0;
-        private bool _aramaModu = false;
-
-        public MenuTasiyiciForm(string hedefDizin, bool isRoot, MenuAyarlari ayarlar, bool trayMode = false)
-        {
-            _hedefDizin = hedefDizin;
-            _isRoot = isRoot;
-            _ayarlar = ayarlar ?? new MenuAyarlari();
-            _trayMode = trayMode;
-
-            this.FormBorderStyle = FormBorderStyle.None;
-            this.ShowInTaskbar = false;
-            this.StartPosition = FormStartPosition.Manual;
-            this.Location = new Point(-3000, -3000);
-            this.Size = new Size(1, 1);
-            this.Opacity = 0;
-        }
-
-        protected override void OnLoad(EventArgs e)
-        {
-            base.OnLoad(e);
-            this.Activate();
-
-            MenuyuHazirlaVeGoster();
-        }
-
-        private void MenuyuHazirlaVeGoster()
-        {
-            _menu = new Windows11ContextMenuStrip();
-            _menu.Renderer = new Windows11DarkMenuRenderer();
-            _menu.Font = new Font("Segoe UI", 10.5F, FontStyle.Regular);
-            _menu.ForeColor = Color.White;
-            _menu.ImageScalingSize = new Size(24, 24);
-            _menu.ShowImageMargin = true;
-            _menu.Padding = new Padding(3, 5, 3, 5);
-
-            bool icerikVar = false;
-
-            if (_isRoot)
-            {
-                if (Directory.Exists(_hedefDizin))
-                {
-                    List<string> kategoriler = Yardimci.SiraliKategorileriGetir(_hedefDizin);
-
-                    foreach (string katKlasor in kategoriler)
-                    {
-                        string kategoriAdi = Path.GetFileName(katKlasor);
-                        ToolStripMenuItem katItem = new ToolStripMenuItem(kategoriAdi);
-                        katItem.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
-                        katItem.ForeColor = Color.White;
-                        katItem.Padding = new Padding(4, 5, 4, 5);
-
-                        string ozelIkon = Yardimci.KategoriIkonYoluGetir(katKlasor);
-                        katItem.Image = Yardimci.IkonGetir(ozelIkon, @"C:\Windows\explorer.exe");
-
-                        ToolStripDropDownMenu altMenu = (ToolStripDropDownMenu)katItem.DropDown;
-                        altMenu.Renderer = new Windows11DarkMenuRenderer();
-                        altMenu.Font = new Font("Segoe UI", 10.5F, FontStyle.Regular);
-                        altMenu.ForeColor = Color.White;
-                        altMenu.ImageScalingSize = new Size(24, 24);
-                        altMenu.ShowImageMargin = true;
-                        altMenu.Padding = new Padding(3, 5, 3, 5);
-
-                        if (_ayarlar.FareyleUzerineGelinceOtomatikAc)
-                        {
-                            katItem.MouseEnter += (s, e) =>
-                            {
-                                foreach (ToolStripItem other in _menu.Items)
-                                {
-                                    if (other is ToolStripMenuItem otherKat && otherKat != katItem && otherKat.DropDown.Visible)
-                                    {
-                                        otherKat.DropDown.Close();
-                                    }
-                                }
-                                katItem.ShowDropDown();
-                            };
-                        }
-
-                        List<string> programDosyalari = Yardimci.SiraliProgramlariGetir(katKlasor);
-
-                        foreach (string urlDosya in programDosyalari)
-                        {
-                            ToolStripMenuItem progItem = ProgramElemaniOlustur(urlDosya);
-                            if (progItem != null)
-                            {
-                                katItem.DropDownItems.Add(progItem);
-                            }
-                        }
-
-                        if (katItem.DropDownItems.Count == 0)
-                        {
-                            ToolStripMenuItem bosItem = new ToolStripMenuItem("(Bu kategori boş)");
-                            bosItem.ForeColor = Color.FromArgb(130, 134, 148);
-                            bosItem.Enabled = false;
-                            katItem.DropDownItems.Add(bosItem);
-                        }
-
-                        _menu.Items.Add(katItem);
-                        icerikVar = true;
-                    }
-                }
-            }
-            else
-            {
-                string kategoriAdi = Path.GetFileName(_hedefDizin);
-                ToolStripLabel lblBaslik = new ToolStripLabel("📁 " + (kategoriAdi ?? "").ToUpper());
-                lblBaslik.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-                lblBaslik.ForeColor = Color.FromArgb(96, 165, 250);
-                lblBaslik.Padding = new Padding(8, 4, 8, 4);
-                _menu.Items.Add(lblBaslik);
-                _menu.Items.Add(new ToolStripSeparator());
-
-                if (Directory.Exists(_hedefDizin))
-                {
-                    List<string> programDosyalari = Yardimci.SiraliProgramlariGetir(_hedefDizin);
-
-                    foreach (string urlDosya in programDosyalari)
-                    {
-                        ToolStripMenuItem progItem = ProgramElemaniOlustur(urlDosya);
-                        if (progItem != null)
-                        {
-                            _menu.Items.Add(progItem);
-                            icerikVar = true;
-                        }
-                    }
-                }
-            }
-
-            if (!icerikVar)
-            {
-                ToolStripMenuItem bosUyari = new ToolStripMenuItem("(Henüz program eklenmemiş)");
-                bosUyari.ForeColor = Color.FromArgb(130, 134, 148);
-                bosUyari.Enabled = false;
-                _menu.Items.Add(bosUyari);
-            }
-
-            _menu.Items.Add(new ToolStripSeparator());
-
-            HizliMenuAltCubukItem altCubuk = new HizliMenuAltCubukItem();
-            altCubuk.AramaTiklandi += (s, e) =>
-            {
-                _aramaModu = true;
-                if (_fareKontrolTimer != null)
-                {
-                    _fareKontrolTimer.Stop();
-                }
-                Point imlec = Cursor.Position;
-                if (_menu != null && _menu.Visible)
-                {
-                    _menu.Close();
-                }
-
-                using (HizliMenuAramaFormu aramaForm = new HizliMenuAramaFormu(imlec, Program.BaseDir))
-                {
-                    aramaForm.ShowDialog(this);
-                }
-
-                KapatVeCik();
-            };
-
-            altCubuk.DuzenleTiklandi += (s, e) =>
-            {
-                _aramaModu = true;
-                if (_fareKontrolTimer != null)
-                {
-                    _fareKontrolTimer.Stop();
-                }
-                if (_menu != null && _menu.Visible)
-                {
-                    _menu.Close();
-                }
-
-                try
-                {
-                    using (YonetimFormu yf = new YonetimFormu())
-                    {
-                        yf.ShowDialog();
-                    }
-                }
-                catch { }
-
-                _aramaModu = false;
-                KapatVeCik();
-            };
-
-            altCubuk.MouseEnter += (s, e) =>
-            {
-                foreach (ToolStripItem other in _menu.Items)
-                {
-                    if (other is ToolStripMenuItem otherKat && otherKat.DropDown.Visible)
-                    {
-                        otherKat.DropDown.Close();
-                    }
-                }
-            };
-
-            _menu.Items.Add(altCubuk);
-
-            _menu.Closed += (s, e) =>
-            {
-                if (_aramaModu) return;
-
-                if (_aktifSagTikMenu == null || !_aktifSagTikMenu.Visible)
-                {
-                    KapatVeCik();
-                }
-            };
-
-            if (_ayarlar.FareUzerindenCikincaKapat)
-            {
-                _fareKontrolTimer = new System.Windows.Forms.Timer { Interval = 40 };
-                _fareKontrolTimer.Tick += FareKontrolTick;
-                _fareKontrolTimer.Start();
-            }
-
-            Point imlecKonumu = Cursor.Position;
-            Point popKonumu = KonumHesapla(_menu, imlecKonumu);
-
-            _menu.Show(popKonumu);
-        }
-
-        private void FareKontrolTick(object sender, EventArgs e)
-        {
-            if (_aramaModu) return;
-            Point imlec = Cursor.Position;
-            bool fareMenude = false;
-
-            if (_menu != null && _menu.Visible)
-            {
-                Rectangle anaRect = new Rectangle(_menu.Location, _menu.Size);
-                anaRect.Inflate(8, 8);
-                if (anaRect.Contains(imlec))
-                {
-                    fareMenude = true;
-                }
-            }
-
-            if (!fareMenude && _menu != null)
-            {
-                foreach (ToolStripItem item in _menu.Items)
-                {
-                    if (item is ToolStripMenuItem menuItem && menuItem.HasDropDownItems && menuItem.DropDown.Visible)
-                    {
-                        Rectangle altRect = new Rectangle(menuItem.DropDown.Location, menuItem.DropDown.Size);
-                        altRect.Inflate(8, 8);
-                        if (altRect.Contains(imlec))
-                        {
-                            fareMenude = true;
-                            break;
-                        }
-                    }
-                }
-            }
-
-            if (!fareMenude && _aktifSagTikMenu != null && _aktifSagTikMenu.Visible)
-            {
-                Rectangle ctxRect = new Rectangle(_aktifSagTikMenu.Location, _aktifSagTikMenu.Size);
-                ctxRect.Inflate(8, 8);
-                if (ctxRect.Contains(imlec))
-                {
-                    fareMenude = true;
-                }
-            }
-
-            if (fareMenude)
-            {
-                _fareMenuyeGirdi = true;
-                _fareDisaridaGecenSureMs = 0;
-                _bostaGecenSureMs = 0;
-            }
-            else
-            {
-                if (!_fareMenuyeGirdi)
-                {
-                    _bostaGecenSureMs += (_fareKontrolTimer != null ? _fareKontrolTimer.Interval : 40);
-                    if (_bostaGecenSureMs >= 8000)
-                    {
-                        KapatVeCik();
-                    }
-                }
-                else
-                {
-                    _fareDisaridaGecenSureMs += (_fareKontrolTimer != null ? _fareKontrolTimer.Interval : 40);
-
-                    if (_fareDisaridaGecenSureMs >= _ayarlar.FareCikisGecikmesiMs)
-                    {
-                        if (_fareKontrolTimer != null)
-                        {
-                            _fareKontrolTimer.Stop();
-                            _fareKontrolTimer.Dispose();
-                            _fareKontrolTimer = null;
-                        }
-
-                        if (_menu != null && _menu.Visible)
-                        {
-                            _menu.Close();
-                        }
-                        KapatVeCik();
-                    }
-                }
-            }
-        }
-
-        private ToolStripMenuItem ProgramElemaniOlustur(string dosyaYolu)
-        {
-            string hedef = "";
-            string ozelIkon = "";
-            if (dosyaYolu.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
-            {
-                hedef = dosyaYolu;
-            }
-            else
-            {
-                Yardimci.UrlDosyasiOku(dosyaYolu, out hedef, out ozelIkon);
-            }
-            if (string.IsNullOrEmpty(hedef)) return null;
-
-            string gorunenAd = Path.GetFileNameWithoutExtension(dosyaYolu);
-            ToolStripMenuItem item = new ToolStripMenuItem(gorunenAd);
-            item.Font = new Font("Segoe UI", 10.5F, FontStyle.Regular);
-            item.ForeColor = Color.White;
-            item.Padding = new Padding(4, 5, 12, 5);
-            item.Image = Yardimci.IkonGetir(ozelIkon, hedef);
-
-            item.Click += (s, e) =>
-            {
-                Yardimci.ProgramCalistir(hedef);
-                KapatVeCik();
-            };
-
-            // 1. PROGRAM SAĞ TIK MENÜSÜ (Yönetici Olarak Çalıştır, Dosya Konumunu Aç, Hedef Yolu Kopyala)
-            item.MouseDown += (s, me) =>
-            {
-                if (me.Button == MouseButtons.Right)
-                {
-                    try
-                    {
-                        if (_aktifSagTikMenu != null)
-                        {
-                            _aktifSagTikMenu.Close();
-                            _aktifSagTikMenu.Dispose();
-                            _aktifSagTikMenu = null;
-                        }
-
-                        Windows11ContextMenuStrip ctx = new Windows11ContextMenuStrip();
-                        ctx.Renderer = new Windows11DarkMenuRenderer();
-                        ctx.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
-                        ctx.ForeColor = Color.White;
-                        ctx.ImageScalingSize = new Size(20, 20);
-                        ctx.Padding = new Padding(3, 4, 3, 4);
-
-                        ToolStripMenuItem miAdmin = new ToolStripMenuItem("⚡ Yönetici Olarak Çalıştır");
-                        miAdmin.ForeColor = Color.FromArgb(255, 215, 100);
-                        miAdmin.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-                        miAdmin.Click += (as_, ae_) =>
-                        {
-                            try
-                            {
-                                Yardimci.ProgramCalistir(hedef, yoneticiOlarak: true);
-                            }
-                            catch { }
-                            KapatVeCik();
-                        };
-
-                        ToolStripMenuItem miExplorer = new ToolStripMenuItem("📂 Dosya Konumunu Aç");
-                        miExplorer.ForeColor = Color.White;
-                        miExplorer.Click += (as_, ae_) =>
-                        {
-                            try
-                            {
-                                if (File.Exists(hedef))
-                                {
-                                    Process.Start("explorer.exe", "/select,\"" + hedef + "\"");
-                                }
-                                else if (Directory.Exists(hedef))
-                                {
-                                    Process.Start("explorer.exe", "\"" + hedef + "\"");
-                                }
-                                else
-                                {
-                                    Process.Start(new ProcessStartInfo(hedef) { UseShellExecute = true });
-                                }
-                            }
-                            catch { }
-                            KapatVeCik();
-                        };
-
-                        ToolStripMenuItem miCopy = new ToolStripMenuItem("📋 Hedef Yolu Kopyala");
-                        miCopy.ForeColor = Color.FromArgb(200, 210, 230);
-                        miCopy.Click += (as_, ae_) =>
-                        {
-                            try
-                            {
-                                Clipboard.SetText(hedef);
-                            }
-                            catch { }
-                            KapatVeCik();
-                        };
-
-                        ctx.Items.Add(miAdmin);
-                        ctx.Items.Add(miExplorer);
-                        ctx.Items.Add(new ToolStripSeparator());
-                        ctx.Items.Add(miCopy);
-
-                        ctx.Closed += (cs_, ce_) =>
-                        {
-                            _aktifSagTikMenu = null;
-                        };
-
-                        _aktifSagTikMenu = ctx;
-                        ctx.Show(Cursor.Position);
-                    }
-                    catch { }
-                }
-            };
-
-            return item;
-        }
-
-        private Point KonumHesapla(ContextMenuStrip menu, Point imlec)
-        {
-            Screen ekran = Screen.FromPoint(imlec);
-            Rectangle calismaAlani = ekran.WorkingArea;
-            Size menuBoyutu = menu.PreferredSize;
-
-            int x = imlec.X;
-            int y = imlec.Y - menuBoyutu.Height - 10;
-
-            if (y < calismaAlani.Top)
-            {
-                y = imlec.Y + 12;
-            }
-
-            if (x + menuBoyutu.Width > calismaAlani.Right)
-            {
-                x = calismaAlani.Right - menuBoyutu.Width - 6;
-            }
-
-            if (x < calismaAlani.Left)
-            {
-                x = calismaAlani.Left + 6;
-            }
-
-            if (y + menuBoyutu.Height > calismaAlani.Bottom)
-            {
-                y = calismaAlani.Bottom - menuBoyutu.Height - 6;
-            }
-
-            return new Point(x, y);
-        }
-
-        private void KapatVeCik()
-        {
-            try
-            {
-                if (_fareKontrolTimer != null)
-                {
-                    _fareKontrolTimer.Stop();
-                    _fareKontrolTimer.Dispose();
-                    _fareKontrolTimer = null;
-                }
-                if (_menu != null && _menu.Visible)
-                {
-                    _menu.Close();
-                }
-                this.Hide();
-            }
-            catch { }
-
-            if (!_trayMode)
-            {
-                ThreadPool.QueueUserWorkItem(state =>
-                {
-                    Thread.Sleep(150);
-                    try
-                    {
-                        this.Invoke((MethodInvoker)delegate
-                        {
-                            try
-                            {
-                                this.Close();
-                                this.Dispose();
-                            }
-                            catch { }
-                            Application.Exit();
-                        });
-                    }
-                    catch
-                    {
-                        Environment.Exit(0);
-                    }
-                });
-            }
-        }
-    }
-
     public class HizliMenuAramaFormu : Form
     {
         [DllImport("user32.dll")]
@@ -2738,6 +2127,12 @@ namespace HizliMenuApp
         private bool _ayarlarAciliyor = false;
         private Windows11ContextMenuStrip _aktifSagTikMenu;
         private bool _sagTikMenuAcik = false;
+        private static readonly string FavorilerDosyasi = Path.Combine(Program.AppFolder, "favoriler.txt");
+        private static readonly string KullanimDosyasi = Path.Combine(Program.AppFolder, "kullanim.txt");
+        private HashSet<string> _favoriler = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private Dictionary<string, int> _kullanimSayilari = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        private bool _sadeceFavoriler = true;
+        private Button _btnFavori;
 
         private const int CS_DROPSHADOW = 0x00020000;
         protected override CreateParams CreateParams
@@ -2793,13 +2188,22 @@ namespace HizliMenuApp
                 }
             };
 
-            Label lblIkon = new Label
+            Panel lblIkon = new Panel
             {
-                Text = "🔍",
                 Location = new Point(10, 10),
-                Size = new Size(26, 22),
-                Font = new Font("Segoe UI Emoji", 10.5F),
-                ForeColor = Color.FromArgb(160, 170, 195)
+                Size = new Size(24, 22),
+                BackColor = Color.Transparent
+            };
+            lblIkon.Paint += (s, e) =>
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using (Pen p = new Pen(Color.FromArgb(130, 175, 245), 1.8f))
+                {
+                    p.StartCap = LineCap.Round;
+                    p.EndCap = LineCap.Round;
+                    e.Graphics.DrawEllipse(p, 4, 3, 11, 11);
+                    e.Graphics.DrawLine(p, 13.5f, 12.5f, 18.5f, 17.5f);
+                }
             };
 
             _txtArama = new TextBox
@@ -2814,25 +2218,26 @@ namespace HizliMenuApp
 
             ToolTip tip = new ToolTip();
 
-            Button btnMenu = new Button
+            _btnFavori = new Button
             {
-                Text = "📂",
+                Text = "★",
                 Location = new Point(334, 7),
                 Size = new Size(28, 28),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.Transparent,
-                ForeColor = Color.FromArgb(180, 190, 215),
-                Font = new Font("Segoe UI Emoji", 10F),
+                ForeColor = Color.FromArgb(255, 210, 70),
+                Font = new Font("Segoe UI Emoji", 11F),
                 Cursor = Cursors.Hand
             };
-            btnMenu.FlatAppearance.BorderSize = 0;
-            btnMenu.FlatAppearance.MouseOverBackColor = Color.FromArgb(50, 55, 75);
-            tip.SetToolTip(btnMenu, "Klasik Kategori Menüsünü Aç [F1]");
-            btnMenu.Click += (s, e) =>
+            _btnFavori.FlatAppearance.BorderSize = 0;
+            _btnFavori.FlatAppearance.MouseOverBackColor = Color.FromArgb(50, 55, 75);
+            tip.SetToolTip(_btnFavori, "Sadece Favorileri Göster");
+            _btnFavori.Click += (s, e) =>
             {
-                this.DialogResult = DialogResult.Cancel;
-                this.Close();
-                KlasikMenuyuAc();
+                _sadeceFavoriler = !_sadeceFavoriler;
+                _btnFavori.Text = _sadeceFavoriler ? "★" : "☆";
+                _btnFavori.ForeColor = _sadeceFavoriler ? Color.FromArgb(255, 210, 70) : Color.FromArgb(180, 190, 215);
+                Filtrele();
             };
 
             Button btnAyar = new Button
@@ -2872,7 +2277,9 @@ namespace HizliMenuApp
 
             pnlArama.Controls.Add(lblIkon);
             pnlArama.Controls.Add(_txtArama);
-            pnlArama.Controls.Add(btnMenu);
+            pnlArama.Controls.Add(_btnFavori);
+            FavorileriYukle();
+            KullanimSayilariniYukle();
             pnlArama.Controls.Add(btnAyar);
             pnlArama.Controls.Add(btnKapat);
 
@@ -2929,13 +2336,30 @@ namespace HizliMenuApp
                         Rectangle rect = _lstSonuclar.GetItemRectangle(index);
                         if (rect.Contains(e.Location))
                         {
+                            AramaOgesi prog = _filtrelenenler[index];
+                            if (FavoriIkonAlani(rect, prog).Contains(e.Location))
+                            {
+                                _lstSonuclar.SelectedIndex = index;
+                                FavoriDegistir(prog);
+                                return;
+                            }
                             _lstSonuclar.SelectedIndex = index;
                             SecVeCalistir(yoneticiOlarak: false);
                         }
                     }
                 }
             };
-            _lstSonuclar.DoubleClick += (s, e) => SecVeCalistir(yoneticiOlarak: false);
+            _lstSonuclar.DoubleClick += (s, e) =>
+            {
+                Point pt = _lstSonuclar.PointToClient(Cursor.Position);
+                int index = _lstSonuclar.IndexFromPoint(pt);
+                if (index != ListBox.NoMatches && index >= 0 && index < _filtrelenenler.Count)
+                {
+                    Rectangle rect = _lstSonuclar.GetItemRectangle(index);
+                    if (FavoriIkonAlani(rect, _filtrelenenler[index]).Contains(pt)) return;
+                }
+                SecVeCalistir(yoneticiOlarak: false);
+            };
             _lstSonuclar.KeyDown += (s, e) =>
             {
                 if (e.Control && e.Shift && e.KeyCode == Keys.Enter)
@@ -2963,13 +2387,6 @@ namespace HizliMenuApp
                 {
                     this.DialogResult = DialogResult.Cancel;
                     this.Close();
-                    e.Handled = true;
-                }
-                else if (e.KeyCode == Keys.F1)
-                {
-                    this.DialogResult = DialogResult.Cancel;
-                    this.Close();
-                    KlasikMenuyuAc();
                     e.Handled = true;
                 }
                 else if (e.KeyCode == Keys.F2)
@@ -3027,13 +2444,6 @@ namespace HizliMenuApp
                     this.Close();
                     e.Handled = true;
                 }
-                else if (e.KeyCode == Keys.F1)
-                {
-                    this.DialogResult = DialogResult.Cancel;
-                    this.Close();
-                    KlasikMenuyuAc();
-                    e.Handled = true;
-                }
                 else if (e.KeyCode == Keys.F2)
                 {
                     AyarlariAc();
@@ -3082,7 +2492,9 @@ namespace HizliMenuApp
                             Ad = app.Ad,
                             Kategori = "Windows",
                             DosyaYolu = app.AppId,
-                            Hedef = app.AppId,
+                            Hedef = (!string.IsNullOrEmpty(app.AppId) && !app.AppId.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) && !app.AppId.Contains("\\") && !app.AppId.Contains(":"))
+                                ? "shell:AppsFolder\\" + app.AppId
+                                : app.AppId,
                             IkonYolu = app.IkonYolu
                         });
                     }
@@ -3090,15 +2502,43 @@ namespace HizliMenuApp
             }
             catch { }
 
+            // Sistem Komutlarını ekle
+            _tumProgramlar.Add(new AramaOgesi { Ad = "Bilgisayarı Kapat", Kategori = "Sistem", DosyaYolu = "sys:shutdown", Hedef = "sys:shutdown" });
+            _tumProgramlar.Add(new AramaOgesi { Ad = "Yeniden Başlat", Kategori = "Sistem", DosyaYolu = "sys:restart", Hedef = "sys:restart" });
+            _tumProgramlar.Add(new AramaOgesi { Ad = "Uyku Modu", Kategori = "Sistem", DosyaYolu = "sys:sleep", Hedef = "sys:sleep" });
+            _tumProgramlar.Add(new AramaOgesi { Ad = "Ekranı Kilitle", Kategori = "Sistem", DosyaYolu = "sys:lock", Hedef = "sys:lock" });
+
+            // Özel atanan grupları uygula
+            var ozelGruplar = Yardimci.ProgramGruplariniYukle();
+            foreach (var p in _tumProgramlar)
+            {
+                string key = OgeAnahtari(p);
+                string grp;
+                if (!string.IsNullOrEmpty(key) && ozelGruplar.TryGetValue(key, out grp))
+                {
+                    p.Kategori = grp;
+                }
+            }
+
             _filtrelenenler = new List<AramaOgesi>(_tumProgramlar);
             ListeyiGuncelle();
-        }
 
-        private void KlasikMenuyuAc()
-        {
-            Application.DoEvents();
-            MenuAyarlari mAyarlar = _ayarlar ?? MenuAyarlari.Yukle();
-            MenuHost.Goster(_baseDir, isRoot: true, ayarlar: mAyarlar);
+            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    foreach (var p in _tumProgramlar)
+                    {
+                        if (this.IsDisposed) break;
+                        Yardimci.IkonGetir(p.IkonYolu, p.Hedef);
+                    }
+                    if (!this.IsDisposed && this.IsHandleCreated)
+                    {
+                        this.BeginInvoke((Action)(() => { if (!_lstSonuclar.IsDisposed) _lstSonuclar.Invalidate(); }));
+                    }
+                }
+                catch { }
+            });
         }
 
         private void AyarlariAc()
@@ -3164,43 +2604,249 @@ namespace HizliMenuApp
             }
         }
 
+        private void FavorileriYukle()
+        {
+            _favoriler.Clear();
+            try
+            {
+                if (File.Exists(FavorilerDosyasi))
+                {
+                    foreach (string satir in File.ReadAllLines(FavorilerDosyasi))
+                    {
+                        string t = (satir ?? "").Trim();
+                        if (!string.IsNullOrEmpty(t)) _favoriler.Add(t);
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private void FavorileriKaydet()
+        {
+            try
+            {
+                string dir = Path.GetDirectoryName(FavorilerDosyasi);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                File.WriteAllLines(FavorilerDosyasi, _favoriler);
+            }
+            catch { }
+        }
+
+        private string OgeAnahtari(AramaOgesi oge)
+        {
+            if (oge == null) return "";
+            if (!string.IsNullOrEmpty(oge.Hedef)) return oge.Hedef.Trim();
+            if (!string.IsNullOrEmpty(oge.DosyaYolu)) return oge.DosyaYolu.Trim();
+            return (oge.Ad ?? "").Trim();
+        }
+
+        private bool FavoriMi(AramaOgesi oge)
+        {
+            string key = OgeAnahtari(oge);
+            return !string.IsNullOrEmpty(key) && _favoriler.Contains(key);
+        }
+
+        private void FavoriDegistir(AramaOgesi oge)
+        {
+            string key = OgeAnahtari(oge);
+            if (string.IsNullOrEmpty(key)) return;
+            if (_favoriler.Contains(key)) _favoriler.Remove(key);
+            else _favoriler.Add(key);
+            FavorileriKaydet();
+            if (_sadeceFavoriler) Filtrele();
+            else _lstSonuclar.Invalidate();
+        }
+
+        private Rectangle FavoriIkonAlani(Rectangle itemBounds, AramaOgesi prog)
+        {
+            int starSize = 24;
+            int rightEdge = itemBounds.Right - 12;
+            if (prog != null && !string.IsNullOrEmpty(prog.Kategori))
+            {
+                using (Font fKat = new Font("Segoe UI", 8.2F, FontStyle.Regular))
+                {
+                    Size katSz = TextRenderer.MeasureText(prog.Kategori, fKat);
+                    int badgeW = katSz.Width + 12;
+                    rightEdge = itemBounds.Right - badgeW - 12 - 6;
+                }
+            }
+            int starX = rightEdge - starSize;
+            int starY = itemBounds.Y + (itemBounds.Height - starSize) / 2;
+            return new Rectangle(starX, starY, starSize, starSize);
+        }
+
+        private void KullanimSayilariniYukle()
+        {
+            _kullanimSayilari.Clear();
+            try
+            {
+                if (File.Exists(KullanimDosyasi))
+                {
+                    foreach (string satir in File.ReadAllLines(KullanimDosyasi))
+                    {
+                        if (string.IsNullOrWhiteSpace(satir)) continue;
+                        int sep = satir.LastIndexOf('|');
+                        if (sep > 0)
+                        {
+                            string key = satir.Substring(0, sep).Trim();
+                            int sayi;
+                            if (int.TryParse(satir.Substring(sep + 1).Trim(), out sayi) && sayi > 0)
+                            {
+                                _kullanimSayilari[key] = sayi;
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private void KullanimArtir(AramaOgesi oge)
+        {
+            string key = OgeAnahtari(oge);
+            if (string.IsNullOrEmpty(key)) return;
+            int mevcut = 0;
+            _kullanimSayilari.TryGetValue(key, out mevcut);
+            _kullanimSayilari[key] = mevcut + 1;
+            try
+            {
+                string dir = Path.GetDirectoryName(KullanimDosyasi);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                List<string> satirlar = new List<string>();
+                foreach (var kv in _kullanimSayilari)
+                {
+                    satirlar.Add(kv.Key + "|" + kv.Value);
+                }
+                File.WriteAllLines(KullanimDosyasi, satirlar);
+            }
+            catch { }
+        }
+
+        private int KullanimSayisi(AramaOgesi oge)
+        {
+            string key = OgeAnahtari(oge);
+            if (string.IsNullOrEmpty(key)) return 0;
+            int sayi = 0;
+            _kullanimSayilari.TryGetValue(key, out sayi);
+            return sayi;
+        }
+
+        private static string TurkceNormalize(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            return s.Replace('İ', 'i').Replace('I', 'i').Replace('ı', 'i')
+                    .Replace('Ğ', 'g').Replace('ğ', 'g')
+                    .Replace('Ü', 'u').Replace('ü', 'u')
+                    .Replace('Ş', 's').Replace('ş', 's')
+                    .Replace('Ö', 'o').Replace('ö', 'o')
+                    .Replace('Ç', 'c').Replace('ç', 'c')
+                    .ToLowerInvariant();
+        }
+
+        private static bool FuzzyEslesirMi(string metin, string arananNorm)
+        {
+            if (string.IsNullOrEmpty(metin) || string.IsNullOrEmpty(arananNorm)) return false;
+            string m = TurkceNormalize(metin);
+            if (m.IndexOf(arananNorm, StringComparison.Ordinal) >= 0) return true;
+            if (arananNorm.Length >= 2)
+            {
+                int idx = 0;
+                for (int i = 0; i < m.Length && idx < arananNorm.Length; i++)
+                {
+                    if (m[i] == arananNorm[idx]) idx++;
+                }
+                if (idx == arananNorm.Length) return true;
+            }
+            return false;
+        }
+
+        private static string HesaplaIfade(string ifade)
+        {
+            if (string.IsNullOrWhiteSpace(ifade)) return null;
+            bool operatorVar = false;
+            foreach (char c in ifade)
+            {
+                if ("+-*/%".IndexOf(c) >= 0) operatorVar = true;
+                else if (!char.IsDigit(c) && c != '.' && c != ',' && c != '(' && c != ')' && c != ' ') return null;
+            }
+            if (!operatorVar) return null;
+            try
+            {
+                var dt = new System.Data.DataTable();
+                object res = dt.Compute(ifade.Replace(',', '.'), "");
+                if (res != null && res != DBNull.Value)
+                {
+                    return Convert.ToString(res, System.Globalization.CultureInfo.InvariantCulture);
+                }
+            }
+            catch { }
+            return null;
+        }
+
         private void Filtrele()
         {
             try
             {
                 string aranan = (_txtArama.Text ?? "").Trim();
+
                 if (string.IsNullOrEmpty(aranan))
                 {
-                    _filtrelenenler = new List<AramaOgesi>(_tumProgramlar);
+                    List<AramaOgesi> kaynak = _sadeceFavoriler
+                        ? _tumProgramlar.FindAll(p => FavoriMi(p))
+                        : _tumProgramlar;
+                    _filtrelenenler = new List<AramaOgesi>(kaynak);
+                    _filtrelenenler.Sort((a, b) =>
+                    {
+                        int ka = KullanimSayisi(a);
+                        int kb = KullanimSayisi(b);
+                        if (ka != kb) return kb.CompareTo(ka);
+                        return string.Compare(a.Ad ?? "", b.Ad ?? "", StringComparison.CurrentCultureIgnoreCase);
+                    });
                 }
                 else
                 {
+                    string arananNorm = TurkceNormalize(aranan);
                     _filtrelenenler = _tumProgramlar.FindAll(p =>
                     {
-                        if (p.Ad != null && p.Ad.IndexOf(aranan, StringComparison.CurrentCultureIgnoreCase) >= 0) return true;
-                        if (p.Kategori != null && p.Kategori.IndexOf(aranan, StringComparison.CurrentCultureIgnoreCase) >= 0) return true;
-                        if (p.Hedef != null && p.Hedef.IndexOf(aranan, StringComparison.CurrentCultureIgnoreCase) >= 0) return true;
-                        if (p.DosyaYolu != null && p.DosyaYolu.IndexOf(aranan, StringComparison.CurrentCultureIgnoreCase) >= 0) return true;
+                        if (FuzzyEslesirMi(p.Ad, arananNorm)) return true;
+                        if (FuzzyEslesirMi(p.Kategori, arananNorm)) return true;
+                        if (p.Hedef != null && p.Hedef.IndexOf(aranan, StringComparison.OrdinalIgnoreCase) >= 0) return true;
                         return false;
                     });
 
                     _filtrelenenler.Sort((a, b) =>
                     {
-                        string aHedef = GuvenliDosyaAdiAl(a.Hedef);
-                        string bHedef = GuvenliDosyaAdiAl(b.Hedef);
-
-                        bool aTam = string.Equals(a.Ad, aranan, StringComparison.OrdinalIgnoreCase) || string.Equals(aHedef, aranan, StringComparison.OrdinalIgnoreCase);
-                        bool bTam = string.Equals(b.Ad, aranan, StringComparison.OrdinalIgnoreCase) || string.Equals(bHedef, aranan, StringComparison.OrdinalIgnoreCase);
+                        string aNorm = TurkceNormalize(a.Ad);
+                        string bNorm = TurkceNormalize(b.Ad);
+                        bool aTam = string.Equals(aNorm, arananNorm, StringComparison.Ordinal);
+                        bool bTam = string.Equals(bNorm, arananNorm, StringComparison.Ordinal);
                         if (aTam && !bTam) return -1;
                         if (!aTam && bTam) return 1;
 
-                        bool aBasliyor = (a.Ad ?? "").StartsWith(aranan, StringComparison.OrdinalIgnoreCase) || aHedef.StartsWith(aranan, StringComparison.OrdinalIgnoreCase);
-                        bool bBasliyor = (b.Ad ?? "").StartsWith(aranan, StringComparison.OrdinalIgnoreCase) || bHedef.StartsWith(aranan, StringComparison.OrdinalIgnoreCase);
+                        bool aBasliyor = aNorm.StartsWith(arananNorm, StringComparison.Ordinal);
+                        bool bBasliyor = bNorm.StartsWith(arananNorm, StringComparison.Ordinal);
                         if (aBasliyor && !bBasliyor) return -1;
                         if (!aBasliyor && bBasliyor) return 1;
 
+                        bool aIcerir = aNorm.IndexOf(arananNorm, StringComparison.Ordinal) >= 0;
+                        bool bIcerir = bNorm.IndexOf(arananNorm, StringComparison.Ordinal) >= 0;
+                        if (aIcerir && !bIcerir) return -1;
+                        if (!aIcerir && bIcerir) return 1;
+
                         return string.Compare(a.Ad ?? "", b.Ad ?? "", StringComparison.CurrentCultureIgnoreCase);
                     });
+
+                    string hesapSonuc = HesaplaIfade(aranan);
+                    if (!string.IsNullOrEmpty(hesapSonuc))
+                    {
+                        _filtrelenenler.Insert(0, new AramaOgesi
+                        {
+                            Ad = "= " + hesapSonuc + "  (Enter: Kopyala)",
+                            Kategori = "Hesapla",
+                            DosyaYolu = "calc:" + hesapSonuc,
+                            Hedef = "calc:" + hesapSonuc
+                        });
+                    }
                 }
             }
             catch { }
@@ -3249,18 +2895,44 @@ namespace HizliMenuApp
 
             AramaOgesi prog = _filtrelenenler[e.Index];
 
-            // İkon çizimi
+            // Modern İkon Çerçevesi + İkon çizimi
+            int iconBoxSize = 30;
+            int iconBoxX = e.Bounds.X + 10;
+            int iconBoxY = e.Bounds.Y + (e.Bounds.Height - iconBoxSize) / 2;
+            using (GraphicsPath pIconBg = Yardimci.YuvarlakDikdortgen(iconBoxX, iconBoxY, iconBoxSize, iconBoxSize, 7))
+            {
+                using (SolidBrush bIconBg = new SolidBrush(secili ? Color.FromArgb(35, 58, 92) : Color.FromArgb(38, 41, 54)))
+                {
+                    g.FillPath(bIconBg, pIconBg);
+                }
+                using (Pen pIconBorder = new Pen(secili ? Color.FromArgb(0, 120, 212) : Color.FromArgb(56, 61, 80), 1))
+                {
+                    g.DrawPath(pIconBorder, pIconBg);
+                }
+            }
+
             Bitmap icon = Yardimci.IkonGetir(prog.IkonYolu, prog.Hedef);
             if (icon != null)
             {
                 g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                g.DrawImage(icon, e.Bounds.X + 10, e.Bounds.Y + 8, 24, 24);
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.DrawImage(icon, iconBoxX + 5, iconBoxY + 5, 20, 20);
             }
 
             // Program Adı
             TextRenderer.DrawText(g, prog.Ad, new Font("Segoe UI", 10F, FontStyle.Regular),
-                new Point(e.Bounds.X + 44, e.Bounds.Y + 10), secili ? Color.FromArgb(120, 205, 255) : Color.White,
+                new Point(e.Bounds.X + 48, e.Bounds.Y + 10), secili ? Color.FromArgb(120, 205, 255) : Color.White,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+
+            // Favori Yıldız İkonu
+            Rectangle favRect = FavoriIkonAlani(e.Bounds, prog);
+            bool fav = FavoriMi(prog);
+            using (Font fFav = new Font("Segoe UI Emoji", 10.5F, FontStyle.Regular))
+            {
+                TextRenderer.DrawText(g, fav ? "★" : "☆", fFav, favRect,
+                    fav ? Color.FromArgb(255, 210, 70) : Color.FromArgb(95, 102, 122),
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
 
             // Kategori Rozeti
             if (!string.IsNullOrEmpty(prog.Kategori))
@@ -3307,11 +2979,35 @@ namespace HizliMenuApp
                 if (!_programBaslatildi && !string.IsNullOrEmpty(calistirilacak))
                 {
                     _programBaslatildi = true;
-                    try
+                    if (calistirilacak.StartsWith("calc:", StringComparison.Ordinal))
                     {
-                        Yardimci.ProgramCalistir(calistirilacak, yoneticiOlarak);
+                        try { Clipboard.SetText(calistirilacak.Substring(5)); } catch { }
                     }
-                    catch { }
+                    else if (calistirilacak == "sys:shutdown")
+                    {
+                        try { Process.Start("shutdown", "/s /t 0"); } catch { }
+                    }
+                    else if (calistirilacak == "sys:restart")
+                    {
+                        try { Process.Start("shutdown", "/r /t 0"); } catch { }
+                    }
+                    else if (calistirilacak == "sys:sleep")
+                    {
+                        try { Application.SetSuspendState(PowerState.Suspend, false, false); } catch { }
+                    }
+                    else if (calistirilacak == "sys:lock")
+                    {
+                        try { Process.Start("rundll32.exe", "user32.dll,LockWorkStation"); } catch { }
+                    }
+                    else
+                    {
+                        KullanimArtir(SecilenOge);
+                        try
+                        {
+                            Yardimci.ProgramCalistir(calistirilacak, yoneticiOlarak);
+                        }
+                        catch { }
+                    }
                 }
                 this.DialogResult = DialogResult.OK;
                 this.Close();
@@ -3434,9 +3130,51 @@ namespace HizliMenuApp
                     this.Close();
                 };
 
+                ToolStripMenuItem miFav = new ToolStripMenuItem(FavoriMi(oge) ? "☆ Favorilerden Çıkar" : "★ Favorilere Ekle");
+                miFav.ForeColor = Color.FromArgb(255, 210, 70);
+                miFav.Click += (s, e) => FavoriDegistir(oge);
+
+                ToolStripMenuItem miGrup = new ToolStripMenuItem("📁 Gruba Ekle");
+                miGrup.ForeColor = Color.FromArgb(140, 200, 255);
+                var gruplar = Yardimci.GruplariYukle();
+                if (gruplar.Count == 0)
+                {
+                    ToolStripMenuItem miBos = new ToolStripMenuItem("(Ayarlardan grup ekleyin)") { Enabled = false };
+                    miGrup.DropDownItems.Add(miBos);
+                }
+                else
+                {
+                    foreach (string g in gruplar)
+                    {
+                        string grupAdi = g;
+                        bool seciliGrup = string.Equals(oge.Kategori, grupAdi, StringComparison.OrdinalIgnoreCase);
+                        ToolStripMenuItem miAlt = new ToolStripMenuItem((seciliGrup ? "✓ " : "") + grupAdi);
+                        miAlt.ForeColor = seciliGrup ? Color.FromArgb(120, 220, 140) : Color.White;
+                        miAlt.Click += (s, e) =>
+                        {
+                            Yardimci.ProgramGrubuAta(OgeAnahtari(oge), grupAdi);
+                            oge.Kategori = grupAdi;
+                            _lstSonuclar.Invalidate();
+                        };
+                        miGrup.DropDownItems.Add(miAlt);
+                    }
+                    miGrup.DropDownItems.Add(new ToolStripSeparator());
+                    ToolStripMenuItem miGrupCikar = new ToolStripMenuItem("✖ Gruptan Çıkar");
+                    miGrupCikar.ForeColor = Color.FromArgb(240, 120, 120);
+                    miGrupCikar.Click += (s, e) =>
+                    {
+                        Yardimci.ProgramGrubuAta(OgeAnahtari(oge), "");
+                        oge.Kategori = "";
+                        _lstSonuclar.Invalidate();
+                    };
+                    miGrup.DropDownItems.Add(miGrupCikar);
+                }
+
                 ctx.Items.Add(miAdmin);
                 ctx.Items.Add(miNormal);
                 ctx.Items.Add(new ToolStripSeparator());
+                ctx.Items.Add(miFav);
+                ctx.Items.Add(miGrup);
                 ctx.Items.Add(miExplorer);
                 ctx.Items.Add(miCopy);
 
@@ -3657,19 +3395,9 @@ namespace HizliMenuApp
             try
             {
                 _ayarlar = MenuAyarlari.Yukle();
-                if (_ayarlar.DogrudanAramaAc)
+                using (HizliMenuAramaFormu aramaForm = new HizliMenuAramaFormu(Cursor.Position, Program.BaseDir, _ayarlar))
                 {
-                    using (HizliMenuAramaFormu aramaForm = new HizliMenuAramaFormu(Cursor.Position, Program.BaseDir, _ayarlar))
-                    {
-                        aramaForm.ShowDialog();
-                    }
-                }
-                else
-                {
-                    using (MenuTasiyiciForm hostForm = new MenuTasiyiciForm(Program.BaseDir, isRoot: true, ayarlar: _ayarlar, trayMode: true))
-                    {
-                        hostForm.ShowDialog();
-                    }
+                    aramaForm.ShowDialog();
                 }
             }
             catch { }
@@ -3718,701 +3446,11 @@ namespace HizliMenuApp
         }
     }
 
-    public static class IsimSorDialog
-    {
-        public static string Goster(string baslik, string aciklama, string varsayilanDeger)
-        {
-            using (Form prompt = new Form())
-            {
-                prompt.Width = 460;
-                prompt.Height = 205;
-                prompt.FormBorderStyle = FormBorderStyle.FixedDialog;
-                prompt.Text = baslik;
-                prompt.StartPosition = FormStartPosition.CenterParent;
-                prompt.MaximizeBox = false;
-                prompt.MinimizeBox = false;
-                prompt.ShowInTaskbar = false;
-                prompt.BackColor = Color.FromArgb(28, 29, 36);
-                prompt.ForeColor = Color.White;
-                prompt.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
-
-                Label lblAciklama = new Label()
-                {
-                    Left = 24,
-                    Top = 22,
-                    Width = 400,
-                    Text = aciklama,
-                    ForeColor = Color.FromArgb(220, 225, 235),
-                    Font = new Font("Segoe UI", 10F, FontStyle.Regular)
-                };
-
-                TextBox txtGirdi = new TextBox()
-                {
-                    Left = 24,
-                    Top = 56,
-                    Width = 396,
-                    Text = varsayilanDeger ?? "",
-                    BackColor = Color.FromArgb(40, 42, 52),
-                    ForeColor = Color.White,
-                    BorderStyle = BorderStyle.FixedSingle,
-                    Font = new Font("Segoe UI", 10.5F, FontStyle.Regular)
-                };
-
-                Button btnKaydet = new Button()
-                {
-                    Text = "✔ Kaydet",
-                    Left = 216,
-                    Width = 100,
-                    Top = 108,
-                    Height = 36,
-                    DialogResult = DialogResult.OK,
-                    FlatStyle = FlatStyle.Flat,
-                    BackColor = Color.FromArgb(0, 120, 212),
-                    ForeColor = Color.White,
-                    Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
-                    Cursor = Cursors.Hand
-                };
-                btnKaydet.FlatAppearance.BorderSize = 0;
-
-                Button btnIptal = new Button()
-                {
-                    Text = "İptal",
-                    Left = 324,
-                    Width = 96,
-                    Top = 108,
-                    Height = 36,
-                    DialogResult = DialogResult.Cancel,
-                    FlatStyle = FlatStyle.Flat,
-                    BackColor = Color.FromArgb(55, 58, 70),
-                    ForeColor = Color.FromArgb(230, 230, 230),
-                    Font = new Font("Segoe UI", 9.5F, FontStyle.Regular),
-                    Cursor = Cursors.Hand
-                };
-                btnIptal.FlatAppearance.BorderSize = 0;
-
-                prompt.Controls.Add(lblAciklama);
-                prompt.Controls.Add(txtGirdi);
-                prompt.Controls.Add(btnKaydet);
-                prompt.Controls.Add(btnIptal);
-                prompt.AcceptButton = btnKaydet;
-                prompt.CancelButton = btnIptal;
-
-                prompt.Shown += (s, e) =>
-                {
-                    txtGirdi.Focus();
-                    txtGirdi.SelectAll();
-                };
-
-                return prompt.ShowDialog() == DialogResult.OK ? txtGirdi.Text.Trim() : "";
-            }
-        }
-    }
-
-    public static class WebLinkiSorDialog
-    {
-        public static bool Goster(out string linkAdi, out string webAdresi)
-        {
-            linkAdi = "";
-            webAdresi = "";
-
-            using (Form prompt = new Form())
-            {
-                prompt.Width = 500;
-                prompt.Height = 320;
-                prompt.FormBorderStyle = FormBorderStyle.FixedDialog;
-                prompt.Text = "🌐 Web Sitesi veya Mağaza Uygulaması Ekle";
-                prompt.StartPosition = FormStartPosition.CenterParent;
-                prompt.MaximizeBox = false;
-                prompt.MinimizeBox = false;
-                prompt.ShowInTaskbar = false;
-                prompt.BackColor = Color.FromArgb(28, 29, 36);
-                prompt.ForeColor = Color.White;
-                prompt.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
-
-                Label lblAd = new Label()
-                {
-                    Left = 24,
-                    Top = 16,
-                    Width = 440,
-                    Text = "Görünecek Ad (Örn: WhatsApp, Spotify, Google):",
-                    ForeColor = Color.FromArgb(220, 225, 235)
-                };
-
-                TextBox txtAd = new TextBox()
-                {
-                    Left = 24,
-                    Top = 40,
-                    Width = 436,
-                    Text = "",
-                    BackColor = Color.FromArgb(40, 42, 52),
-                    ForeColor = Color.White,
-                    BorderStyle = BorderStyle.FixedSingle,
-                    Font = new Font("Segoe UI", 10.5F)
-                };
-
-                Label lblUrl = new Label()
-                {
-                    Left = 24,
-                    Top = 78,
-                    Width = 440,
-                    Text = "Web Adresi veya Uygulama Protokolü (URL):",
-                    ForeColor = Color.FromArgb(220, 225, 235)
-                };
-
-                TextBox txtUrl = new TextBox()
-                {
-                    Left = 24,
-                    Top = 102,
-                    Width = 436,
-                    Text = "https://",
-                    BackColor = Color.FromArgb(40, 42, 52),
-                    ForeColor = Color.White,
-                    BorderStyle = BorderStyle.FixedSingle,
-                    Font = new Font("Segoe UI", 10.5F)
-                };
-
-                Label lblHazir = new Label()
-                {
-                    Left = 24,
-                    Top = 142,
-                    Width = 440,
-                    Text = "Hazır Mağaza Uygulamaları (Tıkla ve Doldur):",
-                    ForeColor = Color.FromArgb(150, 160, 180),
-                    Font = new Font("Segoe UI", 8.8F, FontStyle.Regular)
-                };
-
-                FlowLayoutPanel pnlHizli = new FlowLayoutPanel()
-                {
-                    Left = 24,
-                    Top = 165,
-                    Width = 436,
-                    Height = 36,
-                    BackColor = Color.Transparent
-                };
-
-                Action<string, string> HizliAyarla = (ad, url) =>
-                {
-                    txtAd.Text = ad;
-                    txtUrl.Text = url;
-                };
-
-                Func<string, string, Button> HizliBtn = (metin, hedefUrl) =>
-                {
-                    Button b = new Button()
-                    {
-                        Text = metin,
-                        AutoSize = true,
-                        Height = 28,
-                        FlatStyle = FlatStyle.Flat,
-                        BackColor = Color.FromArgb(45, 48, 62),
-                        ForeColor = Color.FromArgb(220, 230, 245),
-                        Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
-                        Cursor = Cursors.Hand,
-                        Margin = new Padding(0, 0, 6, 0)
-                    };
-                    b.FlatAppearance.BorderColor = Color.FromArgb(65, 70, 88);
-                    b.Click += (s, e) => HizliAyarla(metin.Substring(metin.IndexOf(' ') + 1), hedefUrl);
-                    return b;
-                };
-
-                pnlHizli.Controls.Add(HizliBtn("💬 WhatsApp", @"shell:AppsFolder\5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App"));
-                pnlHizli.Controls.Add(HizliBtn("🎵 Spotify", "spotify:"));
-                pnlHizli.Controls.Add(HizliBtn("⚙️ Ayarlar", "ms-settings:"));
-                pnlHizli.Controls.Add(HizliBtn("🧮 Hesap Makinesi", "calculator:"));
-
-                Button btnKaydet = new Button()
-                {
-                    Text = "✔ Ekle",
-                    Left = 256,
-                    Width = 100,
-                    Top = 220,
-                    Height = 36,
-                    DialogResult = DialogResult.OK,
-                    FlatStyle = FlatStyle.Flat,
-                    BackColor = Color.FromArgb(16, 130, 100),
-                    ForeColor = Color.White,
-                    Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
-                    Cursor = Cursors.Hand
-                };
-                btnKaydet.FlatAppearance.BorderSize = 0;
-
-                Button btnIptal = new Button()
-                {
-                    Text = "İptal",
-                    Left = 364,
-                    Width = 96,
-                    Top = 220,
-                    Height = 36,
-                    DialogResult = DialogResult.Cancel,
-                    FlatStyle = FlatStyle.Flat,
-                    BackColor = Color.FromArgb(55, 58, 70),
-                    ForeColor = Color.FromArgb(230, 230, 230),
-                    Font = new Font("Segoe UI", 9.5F),
-                    Cursor = Cursors.Hand
-                };
-                btnIptal.FlatAppearance.BorderSize = 0;
-
-                prompt.Controls.Add(lblAd);
-                prompt.Controls.Add(txtAd);
-                prompt.Controls.Add(lblUrl);
-                prompt.Controls.Add(txtUrl);
-                prompt.Controls.Add(lblHazir);
-                prompt.Controls.Add(pnlHizli);
-                prompt.Controls.Add(btnKaydet);
-                prompt.Controls.Add(btnIptal);
-                prompt.AcceptButton = btnKaydet;
-                prompt.CancelButton = btnIptal;
-
-                prompt.Shown += (s, e) =>
-                {
-                    txtAd.Focus();
-                };
-
-                if (prompt.ShowDialog() == DialogResult.OK)
-                {
-                    linkAdi = Yardimci.DosyaAdiTemizle(txtAd.Text.Trim());
-                    webAdresi = txtUrl.Text.Trim();
-                    if (string.IsNullOrEmpty(webAdresi)) return false;
-
-                    if (!webAdresi.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
-                        !webAdresi.StartsWith("https://", StringComparison.OrdinalIgnoreCase) &&
-                        !webAdresi.Contains(":"))
-                    {
-                        webAdresi = "https://" + webAdresi;
-                    }
-
-                    if (string.Equals(webAdresi, "whatsapp:", StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(webAdresi, "whatsapp://", StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(webAdresi, "whatsapp", StringComparison.OrdinalIgnoreCase))
-                    {
-                        webAdresi = @"shell:AppsFolder\5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App";
-                    }
-
-                    if (string.IsNullOrEmpty(linkAdi))
-                    {
-                        if (webAdresi.StartsWith("http", StringComparison.OrdinalIgnoreCase))
-                        {
-                            try
-                            {
-                                Uri uri = new Uri(webAdresi);
-                                linkAdi = uri.Host.Replace("www.", "");
-                            }
-                            catch { linkAdi = "Web Linki"; }
-                        }
-                        else if (webAdresi.Contains(":"))
-                        {
-                            linkAdi = webAdresi.Split(':')[0];
-                        }
-                        else
-                        {
-                            linkAdi = "Bağlantı";
-                        }
-                    }
-                    return true;
-                }
-                return false;
-            }
-        }
-    }
-
-    public static class KategoriSecimDialog
-    {
-        public static string Goster(string programAdi, string mevcutKategori, List<string> tumKategoriler)
-        {
-            using (Form prompt = new Form())
-            {
-                prompt.Width = 420;
-                prompt.Height = 320;
-                prompt.FormBorderStyle = FormBorderStyle.FixedDialog;
-                prompt.Text = "🔀 Programı Başka Kategoriye Taşı";
-                prompt.StartPosition = FormStartPosition.CenterParent;
-                prompt.MaximizeBox = false;
-                prompt.MinimizeBox = false;
-                prompt.ShowInTaskbar = false;
-                prompt.BackColor = Color.FromArgb(28, 29, 36);
-                prompt.ForeColor = Color.White;
-                prompt.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
-
-                Label lblAciklama = new Label()
-                {
-                    Left = 24,
-                    Top = 16,
-                    Width = 360,
-                    Text = "'" + programAdi + "' programını taşımak istediğiniz hedef kategoriyi seçin:",
-                    ForeColor = Color.FromArgb(220, 225, 235)
-                };
-
-                ListBox lst = new ListBox()
-                {
-                    Left = 24,
-                    Top = 50,
-                    Width = 356,
-                    Height = 170,
-                    BackColor = Color.FromArgb(40, 42, 52),
-                    ForeColor = Color.White,
-                    BorderStyle = BorderStyle.FixedSingle,
-                    Font = new Font("Segoe UI", 10F),
-                    ItemHeight = 28
-                };
-
-                foreach (string k in tumKategoriler)
-                {
-                    if (!string.Equals(k, mevcutKategori, StringComparison.OrdinalIgnoreCase))
-                    {
-                        lst.Items.Add(k);
-                    }
-                }
-
-                if (lst.Items.Count > 0) lst.SelectedIndex = 0;
-
-                Button btnTasi = new Button()
-                {
-                    Text = "✔ Taşı",
-                    Left = 176,
-                    Width = 100,
-                    Top = 236,
-                    Height = 34,
-                    DialogResult = DialogResult.OK,
-                    FlatStyle = FlatStyle.Flat,
-                    BackColor = Color.FromArgb(0, 120, 212),
-                    ForeColor = Color.White,
-                    Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
-                    Cursor = Cursors.Hand
-                };
-                btnTasi.FlatAppearance.BorderSize = 0;
-
-                Button btnIptal = new Button()
-                {
-                    Text = "İptal",
-                    Left = 284,
-                    Width = 96,
-                    Top = 236,
-                    Height = 34,
-                    DialogResult = DialogResult.Cancel,
-                    FlatStyle = FlatStyle.Flat,
-                    BackColor = Color.FromArgb(55, 58, 70),
-                    ForeColor = Color.FromArgb(230, 230, 230),
-                    Font = new Font("Segoe UI", 9.5F),
-                    Cursor = Cursors.Hand
-                };
-                btnIptal.FlatAppearance.BorderSize = 0;
-
-                prompt.Controls.Add(lblAciklama);
-                prompt.Controls.Add(lst);
-                prompt.Controls.Add(btnTasi);
-                prompt.Controls.Add(btnIptal);
-                prompt.AcceptButton = btnTasi;
-                prompt.CancelButton = btnIptal;
-
-                if (prompt.ShowDialog() == DialogResult.OK && lst.SelectedItem != null)
-                {
-                    return lst.SelectedItem.ToString();
-                }
-                return null;
-            }
-        }
-    }
-
     public class MagazaUygulamaBilgisi
     {
         public string Ad { get; set; }
         public string AppId { get; set; }
         public string IkonYolu { get; set; }
-        public override string ToString() { return Ad; }
-    }
-
-    public class MagazaUygulamalariDialog : Form
-    {
-        private List<MagazaUygulamaBilgisi> _tumUygulamalar;
-        private List<MagazaUygulamaBilgisi> _filtrelenenUygulamalar;
-        private TextBox _txtArama;
-        private ListBox _lstUygulamalar;
-        private Label _lblDurum;
-        public MagazaUygulamaBilgisi SecilenUygulama { get; private set; }
-
-        public MagazaUygulamalariDialog()
-        {
-            this.Text = "Windows Mağaza Uygulamaları";
-            this.ClientSize = new Size(500, 520);
-            this.FormBorderStyle = FormBorderStyle.FixedDialog;
-            this.StartPosition = FormStartPosition.CenterParent;
-            this.MaximizeBox = false;
-            this.MinimizeBox = false;
-            this.BackColor = Color.FromArgb(24, 25, 32);
-            this.ForeColor = Color.White;
-            this.Font = new Font("Segoe UI", 9.5F);
-
-            // Başlık Paneli
-            Panel pnlUst = new Panel
-            {
-                Dock = DockStyle.Top,
-                Height = 60,
-                BackColor = Color.FromArgb(30, 32, 42)
-            };
-            pnlUst.Paint += (s, e) =>
-            {
-                using (Pen p = new Pen(Color.FromArgb(50, 52, 65)))
-                {
-                    e.Graphics.DrawLine(p, 0, pnlUst.Height - 1, pnlUst.Width, pnlUst.Height - 1);
-                }
-            };
-
-            Label lblBaslik = new Label
-            {
-                Text = "🛍️ Windows Mağaza ve Sistem Uygulamaları",
-                Font = new Font("Segoe UI", 11.5F, FontStyle.Bold),
-                ForeColor = Color.FromArgb(240, 240, 250),
-                Location = new Point(16, 10),
-                AutoSize = true
-            };
-
-            Label lblAltBaslik = new Label
-            {
-                Text = "Menüye eklemek istediğiniz modern uygulamayı seçin veya arayın",
-                Font = new Font("Segoe UI", 8.5F),
-                ForeColor = Color.FromArgb(160, 165, 180),
-                Location = new Point(18, 33),
-                AutoSize = true
-            };
-
-            pnlUst.Controls.Add(lblBaslik);
-            pnlUst.Controls.Add(lblAltBaslik);
-
-            // Arama Kutusu
-            Panel pnlArama = new Panel
-            {
-                Location = new Point(16, 72),
-                Size = new Size(468, 36),
-                BackColor = Color.FromArgb(36, 38, 48)
-            };
-            pnlArama.Paint += (s, e) =>
-            {
-                using (Pen p = new Pen(Color.FromArgb(65, 70, 85)))
-                {
-                    e.Graphics.DrawRectangle(p, 0, 0, pnlArama.Width - 1, pnlArama.Height - 1);
-                }
-            };
-
-            Label lblAraIkon = new Label
-            {
-                Text = "🔍",
-                Location = new Point(8, 8),
-                Size = new Size(24, 20),
-                Font = new Font("Segoe UI", 9.5F),
-                ForeColor = Color.FromArgb(180, 180, 195)
-            };
-
-            _txtArama = new TextBox
-            {
-                Location = new Point(36, 7),
-                Size = new Size(424, 22),
-                BorderStyle = BorderStyle.None,
-                BackColor = Color.FromArgb(36, 38, 48),
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 10.5F)
-            };
-            _txtArama.TextChanged += (s, e) => Filtrele();
-            _txtArama.KeyDown += (s, e) =>
-            {
-                if (e.KeyCode == Keys.Down)
-                {
-                    if (_lstUygulamalar.SelectedIndex < _lstUygulamalar.Items.Count - 1)
-                        _lstUygulamalar.SelectedIndex++;
-                    e.Handled = true;
-                }
-                else if (e.KeyCode == Keys.Up)
-                {
-                    if (_lstUygulamalar.SelectedIndex > 0)
-                        _lstUygulamalar.SelectedIndex--;
-                    e.Handled = true;
-                }
-                else if (e.KeyCode == Keys.Enter)
-                {
-                    SecVeKapat();
-                    e.Handled = true;
-                    e.SuppressKeyPress = true;
-                }
-            };
-
-            pnlArama.Controls.Add(lblAraIkon);
-            pnlArama.Controls.Add(_txtArama);
-
-            // Liste
-            _lstUygulamalar = new ListBox
-            {
-                Location = new Point(16, 116),
-                Size = new Size(468, 335),
-                BackColor = Color.FromArgb(32, 33, 42),
-                ForeColor = Color.White,
-                BorderStyle = BorderStyle.FixedSingle,
-                DrawMode = DrawMode.OwnerDrawFixed,
-                ItemHeight = 34,
-                Font = new Font("Segoe UI", 10F)
-            };
-            _lstUygulamalar.DrawItem += LstUygulamalar_DrawItem;
-            _lstUygulamalar.DoubleClick += (s, e) => SecVeKapat();
-            _lstUygulamalar.KeyDown += (s, e) =>
-            {
-                if (e.KeyCode == Keys.Enter)
-                {
-                    SecVeKapat();
-                    e.Handled = true;
-                }
-            };
-
-            // Alt Bilgi ve Butonlar
-            _lblDurum = new Label
-            {
-                Location = new Point(16, 460),
-                AutoSize = true,
-                ForeColor = Color.FromArgb(160, 165, 180),
-                Font = new Font("Segoe UI", 8.8F)
-            };
-
-            Button btnSec = new Button
-            {
-                Text = "➕ Menüye Ekle",
-                Location = new Point(236, 462),
-                Size = new Size(140, 36),
-                BackColor = Color.FromArgb(0, 120, 212),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
-                Cursor = Cursors.Hand
-            };
-            btnSec.FlatAppearance.BorderSize = 0;
-            btnSec.Click += (s, e) => SecVeKapat();
-
-            Button btnIptal = new Button
-            {
-                Text = "İptal",
-                Location = new Point(384, 462),
-                Size = new Size(100, 36),
-                BackColor = Color.FromArgb(50, 52, 65),
-                ForeColor = Color.FromArgb(230, 230, 240),
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 9.5F),
-                Cursor = Cursors.Hand
-            };
-            btnIptal.FlatAppearance.BorderSize = 0;
-            btnIptal.Click += (s, e) => { this.DialogResult = DialogResult.Cancel; this.Close(); };
-
-            this.Controls.Add(pnlUst);
-            this.Controls.Add(pnlArama);
-            this.Controls.Add(_lstUygulamalar);
-            this.Controls.Add(_lblDurum);
-            this.Controls.Add(btnSec);
-            this.Controls.Add(btnIptal);
-
-            UygulamalariYukle();
-        }
-
-        private void LstUygulamalar_DrawItem(object sender, DrawItemEventArgs e)
-        {
-            if (e.Index < 0 || e.Index >= _filtrelenenUygulamalar.Count) return;
-            Graphics g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-
-            bool secili = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
-            Color bg = secili ? Color.FromArgb(48, 52, 68) : (e.Index % 2 == 0 ? Color.FromArgb(32, 33, 42) : Color.FromArgb(28, 29, 37));
-
-            using (SolidBrush b = new SolidBrush(bg))
-            {
-                g.FillRectangle(b, e.Bounds);
-            }
-
-            if (secili)
-            {
-                using (SolidBrush accent = new SolidBrush(Color.FromArgb(0, 120, 212)))
-                {
-                    g.FillRectangle(accent, e.Bounds.X, e.Bounds.Y + 2, 4, e.Bounds.Height - 4);
-                }
-            }
-
-            MagazaUygulamaBilgisi app = _filtrelenenUygulamalar[e.Index];
-
-            Bitmap appIcon = Yardimci.IkonGetir(app.IkonYolu, app.AppId);
-            if (appIcon != null)
-            {
-                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                g.DrawImage(appIcon, e.Bounds.X + 10, e.Bounds.Y + 5, 24, 24);
-            }
-            else
-            {
-                using (SolidBrush badge = new SolidBrush(Color.FromArgb(60, 65, 80)))
-                {
-                    g.FillEllipse(badge, e.Bounds.X + 12, e.Bounds.Y + 7, 20, 20);
-                }
-                TextRenderer.DrawText(g, "🛍️", new Font("Segoe UI Emoji", 8.5F),
-                    new Point(e.Bounds.X + 13, e.Bounds.Y + 7), Color.White);
-            }
-
-            TextRenderer.DrawText(g, app.Ad, new Font("Segoe UI", 9.8F, FontStyle.Regular),
-                new Point(e.Bounds.X + 42, e.Bounds.Y + 7), secili ? Color.FromArgb(120, 200, 255) : Color.White,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
-        }
-
-        private void UygulamalariYukle()
-        {
-            _tumUygulamalar = Yardimci.TumMagazaUygulamalariniGetir();
-            _filtrelenenUygulamalar = new List<MagazaUygulamaBilgisi>(_tumUygulamalar);
-            ListeyiGuncelle();
-        }
-
-        private void Filtrele()
-        {
-            string arama = (_txtArama.Text ?? "").Trim();
-            if (string.IsNullOrEmpty(arama))
-            {
-                _filtrelenenUygulamalar = new List<MagazaUygulamaBilgisi>(_tumUygulamalar);
-            }
-            else
-            {
-                _filtrelenenUygulamalar = _tumUygulamalar.FindAll(a =>
-                    a.Ad.IndexOf(arama, StringComparison.CurrentCultureIgnoreCase) >= 0 ||
-                    a.AppId.IndexOf(arama, StringComparison.CurrentCultureIgnoreCase) >= 0);
-            }
-            ListeyiGuncelle();
-        }
-
-        private void ListeyiGuncelle()
-        {
-            _lstUygulamalar.BeginUpdate();
-            _lstUygulamalar.Items.Clear();
-            foreach (var app in _filtrelenenUygulamalar)
-            {
-                _lstUygulamalar.Items.Add(app);
-            }
-            _lstUygulamalar.EndUpdate();
-
-            _lblDurum.Text = _filtrelenenUygulamalar.Count + " uygulama listelendi";
-            if (_lstUygulamalar.Items.Count > 0)
-            {
-                _lstUygulamalar.SelectedIndex = 0;
-            }
-        }
-
-        private void SecVeKapat()
-        {
-            if (_lstUygulamalar.SelectedIndex >= 0 && _lstUygulamalar.SelectedIndex < _filtrelenenUygulamalar.Count)
-            {
-                SecilenUygulama = _filtrelenenUygulamalar[_lstUygulamalar.SelectedIndex];
-                this.DialogResult = DialogResult.OK;
-                this.Close();
-            }
-        }
-
-        public static MagazaUygulamaBilgisi Goster(IWin32Window parent = null)
-        {
-            using (MagazaUygulamalariDialog dlg = new MagazaUygulamalariDialog())
-            {
-                if (dlg.ShowDialog(parent) == DialogResult.OK)
-                {
-                    return dlg.SecilenUygulama;
-                }
-            }
-            return null;
-        }
     }
 
     public class YonetimFormu : Form
@@ -4438,10 +3476,6 @@ namespace HizliMenuApp
             catch { }
         }
 
-        private ListBox lstGruplar;
-        private ListBox lstProgramlar;
-        private TextBox txtYeniGrup;
-
         private CheckBox chkOtoKapat;
         private CheckBox chkAnindaAc;
         private CheckBox chkKlavyeKisayolu;
@@ -4463,13 +3497,12 @@ namespace HizliMenuApp
         {
             _ayarlar = MenuAyarlari.Yukle();
             InitializeComponent();
-            GruplariListele();
         }
 
         private void InitializeComponent()
         {
-            this.Text = "⚡ Hızlı Menü ve İkon Yöneticisi - Windows 11 Dark Studio Pro";
-            this.Size = new Size(860, 770);
+            this.Text = "⚙ Hızlı Menü Ayarları - Windows 11 Dark Studio";
+            this.Size = new Size(580, 620);
             this.StartPosition = FormStartPosition.CenterScreen;
             this.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
             this.BackColor = Color.FromArgb(24, 24, 29);
@@ -4480,14 +3513,14 @@ namespace HizliMenuApp
             Panel pnlUst = new Panel()
             {
                 Dock = DockStyle.Top,
-                Height = 60,
+                Height = 64,
                 BackColor = Color.FromArgb(32, 33, 40)
             };
 
             Label lblBaslik = new Label()
             {
-                Text = "✨ HIZLI MENÜ VE İKON YÖNETİCİSİ",
-                Location = new Point(24, 12),
+                Text = "⚙ HIZLI MENÜ AYARLARI",
+                Location = new Point(20, 12),
                 AutoSize = true,
                 Font = new Font("Segoe UI", 12F, FontStyle.Bold),
                 ForeColor = Color.FromArgb(96, 165, 250)
@@ -4495,358 +3528,21 @@ namespace HizliMenuApp
 
             Label lblAltBaslik = new Label()
             {
-                Text = "Windows 11 Görev Çubuğu Hızlı Başlatıcı & İkon Stüdyosu",
-                Location = new Point(25, 36),
+                Text = "Davranış, Global Kısayol ve Yedekleme Ayarları",
+                Location = new Point(21, 37),
                 AutoSize = true,
                 Font = new Font("Segoe UI", 8.8F, FontStyle.Regular),
                 ForeColor = Color.FromArgb(156, 163, 175)
             };
 
-            // Yedekle & Geri Yükle & Görev Çubuğuna Sabitle
-            Button btnYedekAl = ModernButon("💾 Yedek Al", new Point(365, 12), new Size(105, 36), Color.FromArgb(45, 90, 155));
-            btnYedekAl.Click += (s, e) => Yedekle();
-
-            Button btnYedekYukle = ModernButon("📂 Geri Yükle", new Point(478, 12), new Size(108, 36), Color.FromArgb(60, 70, 95));
-            btnYedekYukle.Click += (s, e) => GeriYukle();
-
-            Button btnUstGorevCubugu = ModernButon("📌 Görev Çubuğuna Sabitle", new Point(595, 12), new Size(230, 36), Color.FromArgb(0, 120, 212));
-            btnUstGorevCubugu.Click += (s, e) => AnaMenuyuGorevCubugunaSabitle();
-
             pnlUst.Controls.Add(lblBaslik);
             pnlUst.Controls.Add(lblAltBaslik);
-            pnlUst.Controls.Add(btnYedekAl);
-            pnlUst.Controls.Add(btnYedekYukle);
-            pnlUst.Controls.Add(btnUstGorevCubugu);
 
-            // 1. KATEGORİLER
-            Label lblGrup = new Label()
-            {
-                Text = "📁 1. KATEGORİLER (ARAÇ ÇUBUKLARI)",
-                Location = new Point(25, 76),
-                AutoSize = true,
-                Font = new Font("Segoe UI", 10F, FontStyle.Bold),
-                ForeColor = Color.FromArgb(220, 225, 235)
-            };
-
-            Button btnGrupYukari = ModernYonButon("▲", new Point(325, 68), new Size(38, 30));
-            btnGrupYukari.Click += (s, e) => KategoriYukariTasi();
-
-            Button btnGrupAsagi = ModernYonButon("▼", new Point(367, 68), new Size(38, 30));
-            btnGrupAsagi.Click += (s, e) => KategoriAsagiTasi();
-
-            ToolTip tt = new ToolTip();
-            tt.SetToolTip(btnGrupYukari, "Seçili kategoriyi yukarı taşı");
-            tt.SetToolTip(btnGrupAsagi, "Seçili kategoriyi aşağı taşı");
-
-            lstGruplar = new ListBox()
-            {
-                Location = new Point(25, 104),
-                Size = new Size(380, 270),
-                BackColor = Color.FromArgb(34, 35, 43),
-                ForeColor = Color.White,
-                BorderStyle = BorderStyle.FixedSingle,
-                DrawMode = DrawMode.OwnerDrawFixed,
-                ItemHeight = 36,
-                AllowDrop = true
-            };
-            lstGruplar.DrawItem += LstGruplar_DrawItem;
-            lstGruplar.SelectedIndexChanged += (s, e) =>
-            {
-                lstGruplar.Invalidate();
-                ProgramlariListele();
-            };
-
-            int dragGrupIdx = -1;
-            Point dragGrupStart = Point.Empty;
-
-            lstGruplar.MouseDown += (s, e) =>
-            {
-                if (e.Button == MouseButtons.Left)
-                {
-                    int idx = lstGruplar.IndexFromPoint(e.X, e.Y);
-                    if (idx >= 0 && idx < lstGruplar.Items.Count)
-                    {
-                        lstGruplar.SelectedIndex = idx;
-                        dragGrupIdx = idx;
-                        dragGrupStart = e.Location;
-                    }
-                }
-            };
-            lstGruplar.MouseMove += (s, e) =>
-            {
-                if (e.Button == MouseButtons.Left && dragGrupIdx >= 0)
-                {
-                    if (Math.Abs(e.X - dragGrupStart.X) > 6 || Math.Abs(e.Y - dragGrupStart.Y) > 6)
-                    {
-                        int dIdx = dragGrupIdx;
-                        dragGrupIdx = -1;
-                        lstGruplar.DoDragDrop("GRUP:" + dIdx, DragDropEffects.Move);
-                    }
-                }
-            };
-            lstGruplar.MouseUp += (s, e) =>
-            {
-                dragGrupIdx = -1;
-            };
-            lstGruplar.DragOver += (s, e) =>
-            {
-                if (e.Data.GetDataPresent(DataFormats.StringFormat))
-                {
-                    string str = (string)e.Data.GetData(DataFormats.StringFormat);
-                    if (str != null && (str.StartsWith("GRUP:") || str.StartsWith("PROG:")))
-                    {
-                        e.Effect = DragDropEffects.Move;
-                        return;
-                    }
-                }
-                e.Effect = DragDropEffects.None;
-            };
-            lstGruplar.DragDrop += (s, e) =>
-            {
-                if (e.Data.GetDataPresent(DataFormats.StringFormat))
-                {
-                    string str = (string)e.Data.GetData(DataFormats.StringFormat);
-                    if (str != null)
-                    {
-                        if (str.StartsWith("GRUP:"))
-                        {
-                            int srcIdx;
-                            if (int.TryParse(str.Substring(5), out srcIdx))
-                            {
-                                Point p = lstGruplar.PointToClient(new Point(e.X, e.Y));
-                                int targetIdx = lstGruplar.IndexFromPoint(p);
-                                if (targetIdx < 0) targetIdx = lstGruplar.Items.Count - 1;
-
-                                if (srcIdx >= 0 && srcIdx < lstGruplar.Items.Count && srcIdx != targetIdx)
-                                {
-                                    object item = lstGruplar.Items[srcIdx];
-                                    lstGruplar.Items.RemoveAt(srcIdx);
-                                    lstGruplar.Items.Insert(targetIdx, item);
-                                    lstGruplar.SelectedIndex = targetIdx;
-                                    KategoriSirasiniKaydet();
-                                }
-                            }
-                        }
-                        else if (str.StartsWith("PROG:"))
-                        {
-                            int progIdx;
-                            if (int.TryParse(str.Substring(5), out progIdx) && lstGruplar.SelectedItem != null)
-                            {
-                                Point p = lstGruplar.PointToClient(new Point(e.X, e.Y));
-                                int targetKatIdx = lstGruplar.IndexFromPoint(p);
-                                if (targetKatIdx >= 0 && targetKatIdx < lstGruplar.Items.Count)
-                                {
-                                    string hedefKategori = lstGruplar.Items[targetKatIdx].ToString();
-                                    string mevcutKategori = lstGruplar.SelectedItem.ToString();
-                                    if (!string.Equals(hedefKategori, mevcutKategori, StringComparison.OrdinalIgnoreCase))
-                                    {
-                                        if (progIdx >= 0 && progIdx < lstProgramlar.Items.Count)
-                                        {
-                                            string progAd = lstProgramlar.Items[progIdx].ToString();
-                                            ProgramiKategoriyeTasi(mevcutKategori, hedefKategori, progAd);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            };
-
-            txtYeniGrup = new TextBox()
-            {
-                Location = new Point(25, 386),
-                Size = new Size(275, 32),
-                BackColor = Color.FromArgb(42, 43, 52),
-                ForeColor = Color.White,
-                BorderStyle = BorderStyle.FixedSingle,
-                Font = new Font("Segoe UI", 10.5F)
-            };
-            txtYeniGrup.KeyDown += (s, e) =>
-            {
-                if (e.KeyCode == Keys.Enter)
-                {
-                    e.SuppressKeyPress = true;
-                    KategoriEkle();
-                }
-            };
-
-            Button btnGrupEkle = ModernButon("➕ Ekle", new Point(306, 385), new Size(99, 32), Color.FromArgb(0, 120, 212));
-            btnGrupEkle.Click += (s, e) => KategoriEkle();
-
-            Button btnKatIkon = ModernButon("🎨 Kategori İkonu Seç", new Point(25, 427), new Size(185, 36), Color.FromArgb(110, 65, 195));
-            btnKatIkon.Click += (s, e) => KategoriIkonuSec();
-
-            Button btnGrupSil = ModernButon("🗑️ Kategoriyi Sil", new Point(220, 427), new Size(185, 36), Color.FromArgb(185, 40, 50));
-            btnGrupSil.Click += (s, e) => KategoriSil();
-
-            Button btnGorevCubuguKisayol = ModernButon("📌 Bu Kategoriyi Görev Çubuğu İçin Ayrı Kısayol Yap", new Point(25, 469), new Size(380, 80), Color.FromArgb(20, 140, 85));
-            btnGorevCubuguKisayol.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-            btnGorevCubuguKisayol.Click += (s, e) => KategoriKisayoluOlustur();
-
-            // 2. KATEGORİDEKİ PROGRAMLAR
-            Label lblProg = new Label()
-            {
-                Text = "🚀 2. KATEGORİDEKİ PROGRAMLAR",
-                Location = new Point(435, 76),
-                AutoSize = true,
-                Font = new Font("Segoe UI", 10F, FontStyle.Bold),
-                ForeColor = Color.FromArgb(220, 225, 235)
-            };
-
-            Button btnProgYukari = ModernYonButon("▲", new Point(745, 68), new Size(38, 30));
-            btnProgYukari.Click += (s, e) => ProgramYukariTasi();
-
-            Button btnProgAsagi = ModernYonButon("▼", new Point(787, 68), new Size(38, 30));
-            btnProgAsagi.Click += (s, e) => ProgramAsagiTasi();
-
-            tt.SetToolTip(btnProgYukari, "Seçili programı yukarı taşı");
-            tt.SetToolTip(btnProgAsagi, "Seçili programı aşağı taşı");
-
-            lstProgramlar = new ListBox()
-            {
-                Location = new Point(435, 104),
-                Size = new Size(390, 270),
-                BackColor = Color.FromArgb(34, 35, 43),
-                ForeColor = Color.White,
-                BorderStyle = BorderStyle.FixedSingle,
-                DrawMode = DrawMode.OwnerDrawFixed,
-                ItemHeight = 36,
-                AllowDrop = true
-            };
-            lstProgramlar.DrawItem += LstProgramlar_DrawItem;
-            lstProgramlar.SelectedIndexChanged += (s, e) => lstProgramlar.Invalidate();
-
-            int dragProgIdx = -1;
-            Point dragProgStart = Point.Empty;
-
-            lstProgramlar.MouseDown += (s, e) =>
-            {
-                if (e.Button == MouseButtons.Left)
-                {
-                    int idx = lstProgramlar.IndexFromPoint(e.X, e.Y);
-                    if (idx >= 0 && idx < lstProgramlar.Items.Count)
-                    {
-                        lstProgramlar.SelectedIndex = idx;
-                        dragProgIdx = idx;
-                        dragProgStart = e.Location;
-                    }
-                }
-            };
-            lstProgramlar.MouseMove += (s, e) =>
-            {
-                if (e.Button == MouseButtons.Left && dragProgIdx >= 0)
-                {
-                    if (Math.Abs(e.X - dragProgStart.X) > 6 || Math.Abs(e.Y - dragProgStart.Y) > 6)
-                    {
-                        int dIdx = dragProgIdx;
-                        dragProgIdx = -1;
-                        lstProgramlar.DoDragDrop("PROG:" + dIdx, DragDropEffects.Move);
-                    }
-                }
-            };
-            lstProgramlar.MouseUp += (s, e) =>
-            {
-                dragProgIdx = -1;
-            };
-            lstProgramlar.DragOver += (s, e) =>
-            {
-                if (e.Data.GetDataPresent(DataFormats.StringFormat))
-                {
-                    string str = (string)e.Data.GetData(DataFormats.StringFormat);
-                    if (str != null && str.StartsWith("PROG:"))
-                    {
-                        e.Effect = DragDropEffects.Move;
-                        return;
-                    }
-                }
-                e.Effect = DragDropEffects.None;
-            };
-            lstProgramlar.DragDrop += (s, e) =>
-            {
-                if (e.Data.GetDataPresent(DataFormats.StringFormat))
-                {
-                    string str = (string)e.Data.GetData(DataFormats.StringFormat);
-                    if (str != null && str.StartsWith("PROG:"))
-                    {
-                        int srcIdx;
-                        if (int.TryParse(str.Substring(5), out srcIdx))
-                        {
-                            Point p = lstProgramlar.PointToClient(new Point(e.X, e.Y));
-                            int targetIdx = lstProgramlar.IndexFromPoint(p);
-                            if (targetIdx < 0) targetIdx = lstProgramlar.Items.Count - 1;
-
-                            if (srcIdx >= 0 && srcIdx < lstProgramlar.Items.Count && srcIdx != targetIdx)
-                            {
-                                object item = lstProgramlar.Items[srcIdx];
-                                lstProgramlar.Items.RemoveAt(srcIdx);
-                                lstProgramlar.Items.Insert(targetIdx, item);
-                                lstProgramlar.SelectedIndex = targetIdx;
-                                ProgramSirasiniKaydet();
-                            }
-                        }
-                    }
-                }
-            };
-            lstProgramlar.DoubleClick += (s, e) =>
-            {
-                if (lstGruplar.SelectedItem != null && lstProgramlar.SelectedItem != null)
-                {
-                    string seciliGrup = lstGruplar.SelectedItem.ToString();
-                    string seciliProg = lstProgramlar.SelectedItem.ToString();
-                    string grupKlasoru = Path.Combine(Program.BaseDir, seciliGrup);
-                    string dosyaYolu = Yardimci.ProgramDosyaYoluBul(grupKlasoru, seciliProg);
-                    if (string.IsNullOrEmpty(dosyaYolu) || !File.Exists(dosyaYolu)) return;
-
-                    if (dosyaYolu.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
-                    {
-                        Yardimci.ProgramCalistir(dosyaYolu);
-                    }
-                    else
-                    {
-                        string hedef, ozelIkon;
-                        Yardimci.UrlDosyasiOku(dosyaYolu, out hedef, out ozelIkon);
-                        if (!string.IsNullOrEmpty(hedef))
-                        {
-                            Yardimci.ProgramCalistir(hedef);
-                        }
-                    }
-                }
-            };
-
-            // Program Butonları Satır 1: Program (.exe / .lnk), Mağaza Uygulaması
-            Button btnProgEkle = ModernButon("➕ Program (.exe / .lnk)", new Point(435, 385), new Size(190, 36), Color.FromArgb(0, 120, 212));
-            btnProgEkle.Click += (s, e) => ProgramEkle();
-
-            Button btnMagazaEkle = ModernButon("🛍️ Mağaza Uygulaması", new Point(631, 385), new Size(194, 36), Color.FromArgb(130, 45, 190));
-            btnMagazaEkle.Click += (s, e) => MagazaUygulamasiEkle();
-
-            // Program Butonları Satır 2: Web Linki, Klasör, Kategoriye Taşı
-            Button btnWebEkle = ModernButon("🌐 Web Linki", new Point(435, 427), new Size(126, 36), Color.FromArgb(16, 130, 100));
-            btnWebEkle.Click += (s, e) => WebLinkiEkle();
-
-            Button btnKlasorEkle = ModernButon("📁 Klasör", new Point(567, 427), new Size(126, 36), Color.FromArgb(195, 120, 20));
-            btnKlasorEkle.Click += (s, e) => KlasorEkle();
-
-            Button btnProgTasi = ModernButon("🔀 Kat. Taşı", new Point(699, 427), new Size(126, 36), Color.FromArgb(45, 110, 160));
-            btnProgTasi.Click += (s, e) => ProgramTasiButonTiklandi();
-
-            // Program Butonları Satır 3: Ad Değiştir, İkon Seç
-            Button btnProgAdDegistir = ModernButon("✏️ Ad Değiştir", new Point(435, 469), new Size(190, 36), Color.FromArgb(60, 64, 78));
-            btnProgAdDegistir.Click += (s, e) => ProgramAdiDegistir();
-
-            Button btnProgIkonDegistir = ModernButon("🎨 İkon Seç", new Point(631, 469), new Size(194, 36), Color.FromArgb(110, 65, 195));
-            btnProgIkonDegistir.Click += (s, e) => ProgramIkonuDegistir();
-
-            // Program Butonları Satır 4: Sil
-            Button btnProgSil = ModernButon("🗑️ Seçili Programı Listeden Çıkar", new Point(435, 511), new Size(390, 38), Color.FromArgb(185, 40, 50));
-            btnProgSil.Click += (s, e) => ProgramSil();
-
-            // 3. PARAMETRİK AYARLAR PANELİ
+            // AYARLAR PANELİ
             Panel pnlAyarlar = new Panel()
             {
-                Location = new Point(25, 560),
-                Size = new Size(800, 155),
+                Location = new Point(16, 78),
+                Size = new Size(532, 326),
                 BackColor = Color.FromArgb(32, 33, 42)
             };
 
@@ -4898,7 +3594,7 @@ namespace HizliMenuApp
             Label lblGecikme = new Label()
             {
                 Text = "Kapanma Gecikmesi:",
-                Location = new Point(440, 34),
+                Location = new Point(16, 138),
                 AutoSize = true,
                 ForeColor = Color.FromArgb(200, 205, 215),
                 Font = new Font("Segoe UI", 9F)
@@ -4906,7 +3602,7 @@ namespace HizliMenuApp
 
             cmbGecikme = new ComboBox()
             {
-                Location = new Point(580, 31),
+                Location = new Point(150, 135),
                 Size = new Size(190, 26),
                 DropDownStyle = ComboBoxStyle.DropDownList,
                 BackColor = Color.FromArgb(45, 47, 58),
@@ -5036,7 +3732,7 @@ namespace HizliMenuApp
                 "Space", "Tab"
             };
             cmbTus.Items.AddRange(standartTuslar);
-            string seciliTus = _ayarlar.KisayolTus ?? "Q";
+            string seciliTus = _ayarlar.KisayolTus ?? "A";
             int tIdx = cmbTus.FindStringExact(seciliTus);
             if (tIdx >= 0)
             {
@@ -5051,8 +3747,8 @@ namespace HizliMenuApp
 
             lblKisayolOnizleme = new Label()
             {
-                Location = new Point(475, 113),
-                Size = new Size(160, 26),
+                Location = new Point(16, 280),
+                Size = new Size(200, 28),
                 TextAlign = ContentAlignment.MiddleCenter,
                 BackColor = Color.FromArgb(24, 25, 34),
                 ForeColor = Color.FromArgb(96, 165, 250),
@@ -5063,8 +3759,8 @@ namespace HizliMenuApp
             btnTusYakala = new Button()
             {
                 Text = "🎙️ Tuşa Basarak Ata",
-                Location = new Point(645, 112),
-                Size = new Size(142, 28),
+                Location = new Point(226, 280),
+                Size = new Size(150, 28),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(45, 60, 95),
                 ForeColor = Color.White,
@@ -5160,11 +3856,87 @@ namespace HizliMenuApp
 
             KisayolOnizlemeGuncelle();
 
+            Panel pnlGruplar = new Panel()
+            {
+                Location = new Point(16, 414),
+                Size = new Size(532, 110),
+                BackColor = Color.FromArgb(32, 33, 42)
+            };
+
+            Label lblGrupBaslik = new Label()
+            {
+                Text = "📁 GRUP TANIMLARI",
+                Location = new Point(14, 8),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 9.2F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(140, 200, 255)
+            };
+
+            ListBox lstGrupTanim = new ListBox()
+            {
+                Location = new Point(14, 34),
+                Size = new Size(240, 64),
+                BackColor = Color.FromArgb(24, 25, 34),
+                ForeColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle,
+                Font = new Font("Segoe UI", 9F)
+            };
+            foreach (string g in Yardimci.GruplariYukle()) lstGrupTanim.Items.Add(g);
+
+            TextBox txtGrupAdi = new TextBox()
+            {
+                Location = new Point(266, 34),
+                Size = new Size(155, 26),
+                BackColor = Color.FromArgb(45, 47, 58),
+                ForeColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle,
+                Font = new Font("Segoe UI", 9.5F)
+            };
+
+            Button btnGrupEkle = ModernButon("+ Ekle", new Point(428, 33), new Size(88, 28), Color.FromArgb(0, 120, 212));
+            btnGrupEkle.Click += (s, e) =>
+            {
+                string ad = (txtGrupAdi.Text ?? "").Trim();
+                if (string.IsNullOrEmpty(ad)) return;
+                var liste = Yardimci.GruplariYukle();
+                if (!liste.Exists(x => string.Equals(x, ad, StringComparison.OrdinalIgnoreCase)))
+                {
+                    liste.Add(ad);
+                    Yardimci.GruplariKaydet(liste);
+                    lstGrupTanim.Items.Add(ad);
+                }
+                txtGrupAdi.Clear();
+            };
+
+            Button btnGrupSil = ModernButon("🗑 Seçili Grubu Sil", new Point(266, 68), new Size(250, 28), Color.FromArgb(170, 50, 60));
+            btnGrupSil.Click += (s, e) =>
+            {
+                if (lstGrupTanim.SelectedItem == null) return;
+                string secili = lstGrupTanim.SelectedItem.ToString();
+                var liste = Yardimci.GruplariYukle();
+                liste.RemoveAll(x => string.Equals(x, secili, StringComparison.OrdinalIgnoreCase));
+                Yardimci.GruplariKaydet(liste);
+                lstGrupTanim.Items.Remove(lstGrupTanim.SelectedItem);
+            };
+
+            pnlGruplar.Controls.AddRange(new Control[] { lblGrupBaslik, lstGrupTanim, txtGrupAdi, btnGrupEkle, btnGrupSil });
+
+            Button btnYedekAl = ModernButon("💾 Yedek Al", new Point(16, 534), new Size(125, 36), Color.FromArgb(45, 90, 155));
+            btnYedekAl.Click += (s, e) => Yedekle();
+
+            Button btnYedekYukle = ModernButon("📂 Geri Yükle", new Point(149, 534), new Size(130, 36), Color.FromArgb(60, 70, 95));
+            btnYedekYukle.Click += (s, e) => GeriYukle();
+
+            Button btnUstGorevCubugu = ModernButon("📌 Görev Çubuğuna Sabitle", new Point(287, 534), new Size(261, 36), Color.FromArgb(0, 120, 212));
+            btnUstGorevCubugu.Click += (s, e) => AnaMenuyuGorevCubugunaSabitle();
+
             this.Controls.AddRange(new Control[] {
                 pnlUst,
-                lblGrup, btnGrupYukari, btnGrupAsagi, lstGruplar, txtYeniGrup, btnGrupEkle, btnKatIkon, btnGrupSil, btnGorevCubuguKisayol,
-                lblProg, btnProgYukari, btnProgAsagi, lstProgramlar, btnProgEkle, btnMagazaEkle, btnWebEkle, btnKlasorEkle, btnProgAdDegistir, btnProgIkonDegistir, btnProgTasi, btnProgSil,
-                pnlAyarlar
+                pnlAyarlar,
+                pnlGruplar,
+                btnYedekAl,
+                btnYedekYukle,
+                btnUstGorevCubugu
             });
         }
 
@@ -5280,258 +4052,6 @@ namespace HizliMenuApp
             return btn;
         }
 
-        private void LstGruplar_DrawItem(object sender, DrawItemEventArgs e)
-        {
-            if (e.Index < 0) return;
-            Graphics g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-
-            bool secili = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
-            Color bg = secili ? Color.FromArgb(50, 54, 68) : Color.FromArgb(34, 35, 43);
-
-            using (SolidBrush sb = new SolidBrush(bg))
-            {
-                g.FillRectangle(sb, e.Bounds);
-            }
-
-            if (secili)
-            {
-                using (SolidBrush accent = new SolidBrush(Color.FromArgb(0, 120, 212)))
-                {
-                    g.FillRectangle(accent, e.Bounds.X, e.Bounds.Y + 2, 4, e.Bounds.Height - 4);
-                }
-            }
-
-            string grupAdi = lstGruplar.Items[e.Index].ToString();
-            string klasor = Path.Combine(Program.BaseDir, grupAdi);
-            string ikonYol = Yardimci.KategoriIkonYoluGetir(klasor);
-            Bitmap ico = Yardimci.IkonGetir(ikonYol, @"C:\Windows\explorer.exe");
-
-            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.DrawImage(ico, e.Bounds.X + 12, e.Bounds.Y + 6, 24, 24);
-
-            TextRenderer.DrawText(g, grupAdi, new Font("Segoe UI", 10F, FontStyle.Bold),
-                new Point(e.Bounds.X + 46, e.Bounds.Y + 8), Color.White,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
-        }
-
-        private void LstProgramlar_DrawItem(object sender, DrawItemEventArgs e)
-        {
-            if (e.Index < 0 || lstGruplar.SelectedItem == null) return;
-            Graphics g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-
-            bool secili = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
-            Color bg = secili ? Color.FromArgb(50, 54, 68) : Color.FromArgb(34, 35, 43);
-
-            using (SolidBrush sb = new SolidBrush(bg))
-            {
-                g.FillRectangle(sb, e.Bounds);
-            }
-
-            if (secili)
-            {
-                using (SolidBrush accent = new SolidBrush(Color.FromArgb(0, 120, 212)))
-                {
-                    g.FillRectangle(accent, e.Bounds.X, e.Bounds.Y + 2, 4, e.Bounds.Height - 4);
-                }
-            }
-
-            string progAdi = lstProgramlar.Items[e.Index].ToString();
-            string grupAdi = lstGruplar.SelectedItem.ToString();
-            string grupKlasoru = Path.Combine(Program.BaseDir, grupAdi);
-            string dosyaYolu = Yardimci.ProgramDosyaYoluBul(grupKlasoru, progAdi);
-            string hedef = "", ozelIkon = "";
-            if (dosyaYolu.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
-            {
-                hedef = dosyaYolu;
-            }
-            else
-            {
-                Yardimci.UrlDosyasiOku(dosyaYolu, out hedef, out ozelIkon);
-            }
-
-            Bitmap ico = Yardimci.IkonGetir(ozelIkon, hedef);
-
-            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.DrawImage(ico, e.Bounds.X + 12, e.Bounds.Y + 6, 24, 24);
-
-            TextRenderer.DrawText(g, progAdi, new Font("Segoe UI", 10F, FontStyle.Regular),
-                new Point(e.Bounds.X + 46, e.Bounds.Y + 8), Color.White,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
-        }
-
-        private void KategoriEkle()
-        {
-            string ad = Yardimci.DosyaAdiTemizle(txtYeniGrup.Text.Trim());
-            if (string.IsNullOrEmpty(ad))
-            {
-                MessageBox.Show("Lütfen eklenecek kategori için geçerli bir ad yazın.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            string yeniKlasor = Path.Combine(Program.BaseDir, ad);
-            if (Directory.Exists(yeniKlasor))
-            {
-                MessageBox.Show("Bu isimde bir kategori zaten mevcut!", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-
-            try
-            {
-                Directory.CreateDirectory(yeniKlasor);
-                txtYeniGrup.Clear();
-                GruplariListele();
-
-                int index = lstGruplar.Items.IndexOf(ad);
-                if (index >= 0) lstGruplar.SelectedIndex = index;
-                KategoriSirasiniKaydet();
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show("Kategori oluşturulamadı:\n" + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-        }
-
-        private void KategoriSil()
-        {
-            if (lstGruplar.SelectedItem == null)
-            {
-                MessageBox.Show("Lütfen silmek istediğiniz kategoriyi seçin.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            string secili = lstGruplar.SelectedItem.ToString();
-            DialogResult dr = MessageBox.Show(
-                "'" + secili + "' kategorisini ve içindeki tüm kısayolları silmek istediğinize emin misiniz?",
-                "Kategori Silme Onayı",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Warning);
-
-            if (dr == DialogResult.Yes)
-            {
-                try
-                {
-                    string klasor = Path.Combine(Program.BaseDir, secili);
-                    if (Directory.Exists(klasor))
-                    {
-                        Directory.Delete(klasor, true);
-                    }
-                    GruplariListele();
-                    KategoriSirasiniKaydet();
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show("Kategori silinirken hata oluştu:\n" + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                }
-            }
-        }
-
-        private void KategoriIkonuSec()
-        {
-            if (lstGruplar.SelectedItem == null)
-            {
-                MessageBox.Show("Lütfen soldaki listeden ikon seçmek istediğiniz kategoriyi seçin!", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            using (OpenFileDialog ofd = new OpenFileDialog())
-            {
-                ofd.Filter = "İkon ve Resim Dosyaları (*.ico;*.png;*.jpg;*.exe)|*.ico;*.png;*.jpg;*.jpeg;*.bmp;*.exe|Tüm Dosyalar (*.*)|*.*";
-                ofd.Title = "Kategori İçin Özel İkon Seçin (.ico, .png, .exe)";
-
-                if (ofd.ShowDialog() == DialogResult.OK)
-                {
-                    try
-                    {
-                        string grup = lstGruplar.SelectedItem.ToString();
-                        string temizGrupAdi = Yardimci.DosyaAdiTemizle(grup).Replace(" ", "_");
-
-                        string icoYolu = Yardimci.GercekIcoOlustur(ofd.FileName, "kat_" + temizGrupAdi);
-                        if (string.IsNullOrEmpty(icoYolu))
-                        {
-                            icoYolu = ofd.FileName;
-                        }
-
-                        string cfgYol = Path.Combine(Program.BaseDir, grup, "kategori.cfg");
-                        File.WriteAllText(cfgYol, icoYolu);
-
-                        Yardimci.OnbellegiTemizle();
-                        lstGruplar.Invalidate();
-                        lstGruplar.Refresh();
-
-                        try
-                        {
-                            string tbKlasor = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
-                            string tbKisayol = Path.Combine(tbKlasor, grup + ".lnk");
-                            if (File.Exists(tbKisayol))
-                            {
-                                string wscriptExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "wscript.exe");
-                                string vbsYolu = Path.Combine(Program.AppFolder, "HizliMenu.vbs");
-                                string argumanlar = "\"" + vbsYolu + "\" \"" + grup + "\"";
-                                Yardimci.MasaustuKisayolOlustur(tbKisayol, wscriptExe, icoYolu, argumanlar);
-                            }
-                        }
-                        catch { }
-
-                        MessageBox.Show("'" + grup + "' kategorisinin ikonu başarıyla güncellendi!", "Başarılı", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    }
-                    catch (Exception ex)
-                    {
-                        MessageBox.Show("İkon kaydedilirken hata oluştu:\n" + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    }
-                }
-            }
-        }
-
-        private void KategoriKisayoluOlustur()
-        {
-            if (lstGruplar.SelectedItem == null)
-            {
-                MessageBox.Show("Lütfen önce soldaki listeden bir kategori seçin!", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            string grup = lstGruplar.SelectedItem.ToString();
-
-            try
-            {
-                string temizGrupAdi = Yardimci.DosyaAdiTemizle(grup).Replace(" ", "_");
-                string katKlasor = Path.Combine(Program.BaseDir, grup);
-                string seciliIkon = Yardimci.KategoriIkonYoluGetir(katKlasor);
-                string gercekIco = "";
-                if (!string.IsNullOrEmpty(seciliIkon))
-                {
-                    gercekIco = Yardimci.GercekIcoOlustur(seciliIkon, "kat_" + temizGrupAdi);
-                }
-
-                string tbKlasor = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
-                if (!Directory.Exists(tbKlasor))
-                {
-                    Directory.CreateDirectory(tbKlasor);
-                }
-
-                string kisayolYolu = Path.Combine(tbKlasor, grup + ".lnk");
-                string wscriptExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "wscript.exe");
-                string vbsYolu = Path.Combine(Program.AppFolder, "HizliMenu.vbs");
-                string argumanlar = "\"" + vbsYolu + "\" \"" + grup + "\"";
-
-                Yardimci.MasaustuKisayolOlustur(kisayolYolu, wscriptExe, gercekIco, argumanlar);
-
-                MessageBox.Show(
-                    "✨ '" + grup + "' kategorisi doğrudan Görev Çubuğunuza sabitlendi!\n\n" +
-                    "📍 Konum: Görev Çubuğu (" + grup + ")\n\n" +
-                    "Masaüstünüze hiçbir kısayol atılmadı, doğrudan alt bara eklendi.",
-                    "Kategori Görev Çubuğuna Eklendi",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Information);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show("Görev çubuğu kısayolu oluşturulurken hata oluştu:\n" + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-        }
-
         private void AnaMenuyuGorevCubugunaSabitle()
         {
             try
@@ -5565,336 +4085,23 @@ namespace HizliMenuApp
                 MessageBox.Show("Görev çubuğuna eklenirken hata:\n" + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
-
-        // 4. TOPLU PROGRAM EKLEME (.exe, .bat, .lnk)
-        private void ProgramEkle()
-        {
-            if (lstGruplar.SelectedItem == null)
-            {
-                MessageBox.Show("Lütfen önce soldan bir kategori seçin!", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            using (OpenFileDialog ofd = new OpenFileDialog())
-            {
-                ofd.Filter = "Programlar ve Kısayollar (*.exe;*.bat;*.cmd;*.lnk)|*.exe;*.bat;*.cmd;*.lnk|Tüm Dosyalar (*.*)|*.*";
-                ofd.Title = "Menüye Eklenecek Programları Seçin (Çoklu Seçim Yapabilirsiniz)";
-                ofd.Multiselect = true;
-
-                if (ofd.ShowDialog() == DialogResult.OK)
-                {
-                    string seciliGrup = lstGruplar.SelectedItem.ToString();
-                    string hedefKlasor = Path.Combine(Program.BaseDir, seciliGrup);
-
-                    if (ofd.FileNames.Length == 1)
-                    {
-                        string dosya = ofd.FileName;
-                        string varsayilanAd = Path.GetFileNameWithoutExtension(dosya);
-                        string yeniAd = IsimSorDialog.Goster("Program Adı Belirle", "Bu program menüde hangi isimle görünsün?", varsayilanAd);
-                        yeniAd = Yardimci.DosyaAdiTemizle(yeniAd);
-
-                        if (string.IsNullOrEmpty(yeniAd)) return;
-
-                        if (dosya.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
-                        {
-                            string kayitYolu = Path.Combine(hedefKlasor, yeniAd + ".lnk");
-                            File.Copy(dosya, kayitYolu, true);
-                        }
-                        else
-                        {
-                            string kayitYolu = Path.Combine(hedefKlasor, yeniAd + ".url");
-                            Yardimci.UrlDosyasiYaz(kayitYolu, dosya, "");
-                        }
-
-                        ProgramlariListele();
-
-                        int index = lstProgramlar.Items.IndexOf(yeniAd);
-                        if (index >= 0) lstProgramlar.SelectedIndex = index;
-                        ProgramSirasiniKaydet();
-                    }
-                    else
-                    {
-                        int eklenenSayisi = 0;
-                        foreach (string dosya in ofd.FileNames)
-                        {
-                            string ad = Yardimci.DosyaAdiTemizle(Path.GetFileNameWithoutExtension(dosya));
-                            if (string.IsNullOrEmpty(ad)) continue;
-
-                            if (dosya.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
-                            {
-                                string kayitYolu = Path.Combine(hedefKlasor, ad + ".lnk");
-                                int sayac = 2;
-                                while (File.Exists(kayitYolu))
-                                {
-                                    kayitYolu = Path.Combine(hedefKlasor, ad + " (" + sayac + ").lnk");
-                                    sayac++;
-                                }
-                                File.Copy(dosya, kayitYolu, true);
-                            }
-                            else
-                            {
-                                string kayitYolu = Path.Combine(hedefKlasor, ad + ".url");
-                                int sayac = 2;
-                                while (File.Exists(kayitYolu))
-                                {
-                                    kayitYolu = Path.Combine(hedefKlasor, ad + " (" + sayac + ").url");
-                                    sayac++;
-                                }
-                                Yardimci.UrlDosyasiYaz(kayitYolu, dosya, "");
-                            }
-                            eklenenSayisi++;
-                        }
-
-                        ProgramlariListele();
-                        ProgramSirasiniKaydet();
-
-                        MessageBox.Show(eklenenSayisi + " adet program başarıyla '" + seciliGrup + "' kategorisine eklendi!", "Toplu Ekleme Başarılı", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    }
-                }
-            }
-        }
-
-        private void MagazaUygulamasiEkle()
-        {
-            if (lstGruplar.SelectedItem == null)
-            {
-                MessageBox.Show("Lütfen önce soldan bir kategori seçin!", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            MagazaUygulamaBilgisi secilen = MagazaUygulamalariDialog.Goster(this);
-            if (secilen != null && !string.IsNullOrEmpty(secilen.AppId))
-            {
-                string seciliGrup = lstGruplar.SelectedItem.ToString();
-                string hedefKlasor = Path.Combine(Program.BaseDir, seciliGrup);
-                string yeniAd = Yardimci.DosyaAdiTemizle(secilen.Ad);
-
-                // 1. WhatsApp için masaüstü kısayolu varsa doğrudan .lnk kopyala
-                if (secilen.AppId.IndexOf("WhatsAppDesktop", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    secilen.Ad.IndexOf("WhatsApp", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    string masaustuLnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "WhatsApp.lnk");
-                    if (File.Exists(masaustuLnk))
-                    {
-                        string kayitLnk = Path.Combine(hedefKlasor, yeniAd + ".lnk");
-                        File.Copy(masaustuLnk, kayitLnk, true);
-                        ProgramlariListele();
-                        int idx = lstProgramlar.Items.IndexOf(yeniAd);
-                        if (idx >= 0) lstProgramlar.SelectedIndex = idx;
-                        ProgramSirasiniKaydet();
-                        return;
-                    }
-                }
-
-                // 2. Win32 programı (dosya yolu çözülmüş)
-                if (File.Exists(secilen.AppId))
-                {
-                    string kayitYolu = Path.Combine(hedefKlasor, yeniAd + ".url");
-                    int sayac = 2;
-                    while (File.Exists(kayitYolu) || File.Exists(Path.Combine(hedefKlasor, (sayac == 2 ? yeniAd : yeniAd + " (" + sayac + ")") + ".lnk")))
-                    {
-                        kayitYolu = Path.Combine(hedefKlasor, yeniAd + " (" + sayac + ").url");
-                        sayac++;
-                    }
-                    string ozelIkon = !string.IsNullOrEmpty(secilen.IkonYolu) ? secilen.IkonYolu : secilen.AppId;
-                    Yardimci.UrlDosyasiYaz(kayitYolu, secilen.AppId, ozelIkon);
-                    ProgramlariListele();
-                    int idx = lstProgramlar.Items.IndexOf(Path.GetFileNameWithoutExtension(kayitYolu));
-                    if (idx >= 0) lstProgramlar.SelectedIndex = idx;
-                    ProgramSirasiniKaydet();
-                    return;
-                }
-
-                // 3. Modern Store uygulaması veya Windows Sistem Aracı
-                string kayitYoluStore = Path.Combine(hedefKlasor, yeniAd + ".url");
-                int sayacStore = 2;
-                while (File.Exists(kayitYoluStore) || File.Exists(Path.Combine(hedefKlasor, (sayacStore == 2 ? yeniAd : yeniAd + " (" + sayacStore + ")") + ".lnk")))
-                {
-                    kayitYoluStore = Path.Combine(hedefKlasor, yeniAd + " (" + sayacStore + ").url");
-                    sayacStore++;
-                }
-
-                string hedef;
-                if (secilen.AppId.StartsWith("shell:::", StringComparison.OrdinalIgnoreCase) ||
-                    secilen.AppId.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) ||
-                    secilen.AppId.StartsWith("ms-settings:", StringComparison.OrdinalIgnoreCase) ||
-                    secilen.AppId.EndsWith(".msc", StringComparison.OrdinalIgnoreCase) ||
-                    secilen.AppId.EndsWith(".cpl", StringComparison.OrdinalIgnoreCase) ||
-                    secilen.AppId.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-                {
-                    hedef = secilen.AppId;
-                }
-                else
-                {
-                    hedef = secilen.AppId.StartsWith("shell:AppsFolder\\", StringComparison.OrdinalIgnoreCase)
-                        ? secilen.AppId
-                        : "shell:AppsFolder\\" + secilen.AppId;
-                }
-
-                string ozelIkonStore = !string.IsNullOrEmpty(secilen.IkonYolu) ? secilen.IkonYolu : "";
-                Yardimci.UrlDosyasiYaz(kayitYoluStore, hedef, ozelIkonStore);
-
-                ProgramlariListele();
-                int index = lstProgramlar.Items.IndexOf(Path.GetFileNameWithoutExtension(kayitYoluStore));
-                if (index >= 0) lstProgramlar.SelectedIndex = index;
-                ProgramSirasiniKaydet();
-            }
-        }
-
-        // 3. WEB SİTESİ VE KLASÖR DESTEĞİ
-        private void WebLinkiEkle()
-        {
-            if (lstGruplar.SelectedItem == null)
-            {
-                MessageBox.Show("Lütfen önce soldan bir kategori seçin!", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            string linkAdi, webAdresi;
-            if (WebLinkiSorDialog.Goster(out linkAdi, out webAdresi))
-            {
-                string seciliGrup = lstGruplar.SelectedItem.ToString();
-                string kayitYolu = Path.Combine(Program.BaseDir, seciliGrup, linkAdi + ".url");
-                Yardimci.UrlDosyasiYaz(kayitYolu, webAdresi, "");
-
-                ProgramlariListele();
-                int index = lstProgramlar.Items.IndexOf(linkAdi);
-                if (index >= 0) lstProgramlar.SelectedIndex = index;
-                ProgramSirasiniKaydet();
-            }
-        }
-
-        private void KlasorEkle()
-        {
-            if (lstGruplar.SelectedItem == null)
-            {
-                MessageBox.Show("Lütfen önce soldan bir kategori seçin!", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            using (FolderBrowserDialog fbd = new FolderBrowserDialog())
-            {
-                fbd.Description = "Menüye eklenecek klasörü seçin:";
-                fbd.ShowNewFolderButton = false;
-
-                if (fbd.ShowDialog() == DialogResult.OK)
-                {
-                    string seciliKlasor = fbd.SelectedPath;
-                    string varsayilanAd = Path.GetFileName(seciliKlasor);
-                    if (string.IsNullOrEmpty(varsayilanAd)) varsayilanAd = seciliKlasor.Replace(":", "").Replace("\\", "_");
-
-                    string yeniAd = IsimSorDialog.Goster("Klasör Adı Belirle", "Bu klasör menüde hangi isimle görünsün?", varsayilanAd);
-                    yeniAd = Yardimci.DosyaAdiTemizle(yeniAd);
-                    if (string.IsNullOrEmpty(yeniAd)) return;
-
-                    string seciliGrup = lstGruplar.SelectedItem.ToString();
-                    string kayitYolu = Path.Combine(Program.BaseDir, seciliGrup, yeniAd + ".url");
-                    Yardimci.UrlDosyasiYaz(kayitYolu, seciliKlasor, "");
-
-                    ProgramlariListele();
-                    int index = lstProgramlar.Items.IndexOf(yeniAd);
-                    if (index >= 0) lstProgramlar.SelectedIndex = index;
-                    ProgramSirasiniKaydet();
-                }
-            }
-        }
-
-        // 5. KATEGORİLER ARASI PROGRAM TAŞIMA
-        private void ProgramiKategoriyeTasi(string kaynakGrup, string hedefGrup, string progAdi)
-        {
-            try
-            {
-                string kaynakKlasor = Path.Combine(Program.BaseDir, kaynakGrup);
-                string hedefKlasor = Path.Combine(Program.BaseDir, hedefGrup);
-                string eskiYol = Yardimci.ProgramDosyaYoluBul(kaynakKlasor, progAdi);
-
-                if (!File.Exists(eskiYol)) return;
-
-                string ext = Path.GetExtension(eskiYol);
-                if (string.IsNullOrEmpty(ext)) ext = ".url";
-
-                string yeniYol = Path.Combine(hedefKlasor, progAdi + ext);
-
-                if (File.Exists(yeniYol))
-                {
-                    int sayac = 2;
-                    while (File.Exists(Path.Combine(hedefKlasor, progAdi + " (" + sayac + ")" + ext)))
-                    {
-                        sayac++;
-                    }
-                    yeniYol = Path.Combine(hedefKlasor, progAdi + " (" + sayac + ")" + ext);
-                }
-
-                File.Move(eskiYol, yeniYol);
-
-                ProgramSirasiniKaydet();
-
-                int targetIdx = lstGruplar.Items.IndexOf(hedefGrup);
-                if (targetIdx >= 0)
-                {
-                    lstGruplar.SelectedIndex = targetIdx;
-                }
-                else
-                {
-                    ProgramlariListele();
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show("Program taşınırken hata oluştu:\n" + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-        }
-
-        private void ProgramTasiButonTiklandi()
-        {
-            if (lstGruplar.SelectedItem == null || lstProgramlar.SelectedItem == null)
-            {
-                MessageBox.Show("Lütfen taşımak istediğiniz programı seçin!", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            string mevcutGrup = lstGruplar.SelectedItem.ToString();
-            string progAdi = lstProgramlar.SelectedItem.ToString();
-
-            List<string> tumGruplar = new List<string>();
-            foreach (object item in lstGruplar.Items)
-            {
-                tumGruplar.Add(item.ToString());
-            }
-
-            if (tumGruplar.Count <= 1)
-            {
-                MessageBox.Show("Taşınabilecek başka bir kategori bulunmuyor. Önce yeni bir kategori oluşturun.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            string hedefGrup = KategoriSecimDialog.Goster(progAdi, mevcutGrup, tumGruplar);
-            if (!string.IsNullOrEmpty(hedefGrup))
-            {
-                ProgramiKategoriyeTasi(mevcutGrup, hedefGrup, progAdi);
-                MessageBox.Show("'" + progAdi + "' programı başarıyla '" + hedefGrup + "' kategorisine taşındı!", "Taşıma Başarılı", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            }
-        }
-
-        // 6. TEK TIKLA YEDEK AL & GERİ YÜKLE
         private void Yedekle()
         {
             using (SaveFileDialog sfd = new SaveFileDialog())
             {
-                sfd.Title = "Hızlı Menü Yedek Dosyası Kaydet (.zip)";
-                sfd.Filter = "Hızlı Menü Yedeği (*.zip)|*.zip|Tüm Dosyalar (*.*)|*.*";
+                sfd.Title = "Hızlı Menü Yedeğini Kaydet";
+                sfd.Filter = "Hızlı Menü Yedeği (*.zip)|*.zip";
                 sfd.FileName = "HizliMenu_Yedek_" + DateTime.Now.ToString("yyyyMMdd_HHmm") + ".zip";
-
                 if (sfd.ShowDialog() == DialogResult.OK)
                 {
                     try
                     {
                         Yardimci.YedekAl(sfd.FileName);
-                        MessageBox.Show("✨ Tüm kategoriler, programlar, ikonlar ve ayarlar başarıyla yedeklendi!\n\nDosya: " + sfd.FileName, "Yedekleme Başarılı", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        MessageBox.Show("✨ Tüm ayarlar ve veriler başarıyla yedeklendi!", "Yedekleme Tamamlandı", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show("Yedekleme sırasında hata oluştu:\n" + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        MessageBox.Show("Yedekleme hatası:\n" + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     }
                 }
             }
@@ -5904,18 +4111,12 @@ namespace HizliMenuApp
         {
             using (OpenFileDialog ofd = new OpenFileDialog())
             {
-                ofd.Title = "Yüklenecek Hızlı Menü Yedek Dosyasını Seçin (.zip)";
-                ofd.Filter = "Hızlı Menü Yedeği (*.zip)|*.zip|Tüm Dosyalar (*.*)|*.*";
-
+                ofd.Title = "Hızlı Menü Yedeğini Seç";
+                ofd.Filter = "Hızlı Menü Yedeği (*.zip)|*.zip";
                 if (ofd.ShowDialog() == DialogResult.OK)
                 {
-                    DialogResult dr = MessageBox.Show(
-                        "Mevcut tüm kategoriler, programlar ve ayarlar bu yedek dosyası ile güncellenecektir.\n\nDevam etmek istiyor musunuz?",
-                        "Geri Yükleme Onayı",
-                        MessageBoxButtons.YesNo,
-                        MessageBoxIcon.Question);
-
-                    if (dr == DialogResult.Yes)
+                    if (MessageBox.Show("Mevcut ayarlar ve veriler bu yedek dosyası ile değiştirilecektir.\nDevam etmek istiyor musunuz?",
+                        "Yedekten Geri Yükle", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
                     {
                         try
                         {
@@ -5930,285 +4131,19 @@ namespace HizliMenuApp
                             chkShift.Checked = _ayarlar.KisayolShift;
                             chkAlt.Checked = _ayarlar.KisayolAlt;
                             chkWin.Checked = _ayarlar.KisayolWin;
-                            int bIdx = cmbTus.FindStringExact(_ayarlar.KisayolTus ?? "Q");
+                            int bIdx = cmbTus.FindStringExact(_ayarlar.KisayolTus ?? "A");
                             if (bIdx >= 0) cmbTus.SelectedIndex = bIdx;
                             KisayolOnizlemeGuncelle();
-
-                            GruplariListele();
-                            MessageBox.Show("✨ Yedek başarıyla geri yüklendi! Menünüz ve kategorileriniz güncellendi.", "Geri Yükleme Başarılı", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            MessageBox.Show("✨ Yedek başarıyla geri yüklendi!", "Geri Yükleme Tamamlandı", MessageBoxButtons.OK, MessageBoxIcon.Information);
                         }
                         catch (Exception ex)
                         {
-                            MessageBox.Show("Geri yükleme sırasında hata oluştu:\n" + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                            MessageBox.Show("Geri yükleme hatası:\n" + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
                         }
                     }
                 }
             }
-        }
-
-        private void ProgramAdiDegistir()
-        {
-            if (lstGruplar.SelectedItem == null || lstProgramlar.SelectedItem == null)
-            {
-                MessageBox.Show("Lütfen sağdaki listeden adını değiştirmek istediğiniz programı seçin!", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            string grup = lstGruplar.SelectedItem.ToString();
-            string eskiAd = lstProgramlar.SelectedItem.ToString();
-            string grupKlasoru = Path.Combine(Program.BaseDir, grup);
-            string eskiYol = Yardimci.ProgramDosyaYoluBul(grupKlasoru, eskiAd);
-
-            string yeniAd = IsimSorDialog.Goster("Program Adını Değiştir", "Programın menüdeki yeni görünen adını yazın:", eskiAd);
-            yeniAd = Yardimci.DosyaAdiTemizle(yeniAd);
-
-            if (string.IsNullOrEmpty(yeniAd) || string.Equals(yeniAd, eskiAd, StringComparison.OrdinalIgnoreCase))
-            {
-                return;
-            }
-
-            string ext = Path.GetExtension(eskiYol);
-            if (string.IsNullOrEmpty(ext)) ext = ".url";
-
-            string yeniYol = Path.Combine(grupKlasoru, yeniAd + ext);
-            if (File.Exists(yeniYol))
-            {
-                MessageBox.Show("Bu isimde bir kısayol bu kategoride zaten var!", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-
-            try
-            {
-                File.Move(eskiYol, yeniYol);
-                ProgramlariListele();
-
-                int index = lstProgramlar.Items.IndexOf(yeniAd);
-                if (index >= 0) lstProgramlar.SelectedIndex = index;
-                ProgramSirasiniKaydet();
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show("Yeniden adlandırma sırasında hata oluştu:\n" + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-        }
-
-        private void ProgramIkonuDegistir()
-        {
-            if (lstGruplar.SelectedItem == null || lstProgramlar.SelectedItem == null)
-            {
-                MessageBox.Show("Lütfen sağdaki listeden ikonunu değiştirmek istediğiniz programı seçin!", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            using (OpenFileDialog ofd = new OpenFileDialog())
-            {
-                ofd.Filter = "İkon ve Resim Dosyaları (*.ico;*.png;*.jpg;*.exe)|*.ico;*.png;*.jpg;*.jpeg;*.bmp;*.exe|Tüm Dosyalar (*.*)|*.*";
-                ofd.Title = "Program İçin Özel İkon Seçin (.ico, .png, .exe)";
-
-                if (ofd.ShowDialog() == DialogResult.OK)
-                {
-                    try
-                    {
-                        string grup = lstGruplar.SelectedItem.ToString();
-                        string progAd = lstProgramlar.SelectedItem.ToString();
-                        string grupKlasoru = Path.Combine(Program.BaseDir, grup);
-                        string dosyaYolu = Yardimci.ProgramDosyaYoluBul(grupKlasoru, progAd);
-
-                        string temizProgAd = Yardimci.DosyaAdiTemizle(progAd).Replace(" ", "_");
-                        string icoYolu = Yardimci.GercekIcoOlustur(ofd.FileName, "prog_" + temizProgAd);
-                        if (string.IsNullOrEmpty(icoYolu))
-                        {
-                            icoYolu = ofd.FileName;
-                        }
-
-                        if (dosyaYolu.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
-                        {
-                            string urlYolu = Path.Combine(grupKlasoru, progAd + ".url");
-                            Yardimci.UrlDosyasiYaz(urlYolu, dosyaYolu, icoYolu);
-                            try { File.Delete(dosyaYolu); } catch { }
-                        }
-                        else
-                        {
-                            string hedef, eskiIkon;
-                            Yardimci.UrlDosyasiOku(dosyaYolu, out hedef, out eskiIkon);
-                            Yardimci.UrlDosyasiYaz(dosyaYolu, hedef, icoYolu);
-                        }
-
-                        lstProgramlar.Invalidate();
-                        lstProgramlar.Refresh();
-                        MessageBox.Show("'" + progAd + "' programının ikonu güncellendi!", "Başarılı", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    }
-                    catch (Exception ex)
-                    {
-                        MessageBox.Show("İkon güncellenirken hata oluştu:\n" + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    }
-                }
-            }
-        }
-
-        private void ProgramSil()
-        {
-            if (lstGruplar.SelectedItem == null || lstProgramlar.SelectedItem == null)
-            {
-                MessageBox.Show("Lütfen listeden kaldırmak istediğiniz programı seçin.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            string progAd = lstProgramlar.SelectedItem.ToString();
-            DialogResult dr = MessageBox.Show(
-                "'" + progAd + "' programını bu kategoriden kaldırmak istediğinize emin misiniz?",
-                "Programı Kaldır",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question);
-
-            if (dr == DialogResult.Yes)
-            {
-                try
-                {
-                    string grupKlasoru = Path.Combine(Program.BaseDir, lstGruplar.SelectedItem.ToString());
-                    string yol = Yardimci.ProgramDosyaYoluBul(grupKlasoru, progAd);
-                    if (File.Exists(yol))
-                    {
-                        File.Delete(yol);
-                    }
-                    ProgramlariListele();
-                    ProgramSirasiniKaydet();
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show("Program kaldırılırken hata oluştu:\n" + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                }
-            }
-        }
-
-        private void GruplariListele()
-        {
-            string secili = lstGruplar.SelectedItem != null ? lstGruplar.SelectedItem.ToString() : null;
-            lstGruplar.Items.Clear();
-
-            if (Directory.Exists(Program.BaseDir))
-            {
-                List<string> klasorler = Yardimci.SiraliKategorileriGetir(Program.BaseDir);
-
-                foreach (string d in klasorler)
-                {
-                    lstGruplar.Items.Add(Path.GetFileName(d));
-                }
-            }
-
-            if (lstGruplar.Items.Count > 0)
-            {
-                if (!string.IsNullOrEmpty(secili) && lstGruplar.Items.Contains(secili))
-                {
-                    lstGruplar.SelectedItem = secili;
-                }
-                else
-                {
-                    lstGruplar.SelectedIndex = 0;
-                }
-            }
-            else
-            {
-                lstProgramlar.Items.Clear();
-            }
-        }
-
-        private void ProgramlariListele()
-        {
-            lstProgramlar.Items.Clear();
-            if (lstGruplar.SelectedItem == null) return;
-
-            string yol = Path.Combine(Program.BaseDir, lstGruplar.SelectedItem.ToString());
-            if (Directory.Exists(yol))
-            {
-                List<string> dosyalar = Yardimci.SiraliProgramlariGetir(yol);
-
-                foreach (string f in dosyalar)
-                {
-                    lstProgramlar.Items.Add(Path.GetFileNameWithoutExtension(f));
-                }
-            }
-
-            if (lstProgramlar.Items.Count > 0)
-            {
-                lstProgramlar.SelectedIndex = 0;
-            }
-            lstProgramlar.Invalidate();
-        }
-
-        private void KategoriYukariTasi()
-        {
-            int index = lstGruplar.SelectedIndex;
-            if (index <= 0) return;
-
-            object item = lstGruplar.Items[index];
-            lstGruplar.Items.RemoveAt(index);
-            lstGruplar.Items.Insert(index - 1, item);
-            lstGruplar.SelectedIndex = index - 1;
-
-            KategoriSirasiniKaydet();
-        }
-
-        private void KategoriAsagiTasi()
-        {
-            int index = lstGruplar.SelectedIndex;
-            if (index < 0 || index >= lstGruplar.Items.Count - 1) return;
-
-            object item = lstGruplar.Items[index];
-            lstGruplar.Items.RemoveAt(index);
-            lstGruplar.Items.Insert(index + 1, item);
-            lstGruplar.SelectedIndex = index + 1;
-
-            KategoriSirasiniKaydet();
-        }
-
-        private void KategoriSirasiniKaydet()
-        {
-            List<string> sirali = new List<string>();
-            foreach (object item in lstGruplar.Items)
-            {
-                sirali.Add(item.ToString());
-            }
-            Yardimci.KategoriSirasiniKaydet(Program.BaseDir, sirali);
-        }
-
-        private void ProgramYukariTasi()
-        {
-            int index = lstProgramlar.SelectedIndex;
-            if (index <= 0) return;
-
-            object item = lstProgramlar.Items[index];
-            lstProgramlar.Items.RemoveAt(index);
-            lstProgramlar.Items.Insert(index - 1, item);
-            lstProgramlar.SelectedIndex = index - 1;
-
-            ProgramSirasiniKaydet();
-        }
-
-        private void ProgramAsagiTasi()
-        {
-            int index = lstProgramlar.SelectedIndex;
-            if (index < 0 || index >= lstProgramlar.Items.Count - 1) return;
-
-            object item = lstProgramlar.Items[index];
-            lstProgramlar.Items.RemoveAt(index);
-            lstProgramlar.Items.Insert(index + 1, item);
-            lstProgramlar.SelectedIndex = index + 1;
-
-            ProgramSirasiniKaydet();
-        }
-
-        private void ProgramSirasiniKaydet()
-        {
-            if (lstGruplar.SelectedItem == null) return;
-            string katKlasor = Path.Combine(Program.BaseDir, lstGruplar.SelectedItem.ToString());
-
-            List<string> sirali = new List<string>();
-            foreach (object item in lstProgramlar.Items)
-            {
-                sirali.Add(item.ToString());
-            }
-            Yardimci.ProgramSirasiniKaydet(katKlasor, sirali);
         }
     }
 }
+

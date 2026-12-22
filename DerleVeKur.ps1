@@ -121,6 +121,15 @@ $scBoot.IconLocation = "shell32.dll,43"
 $scBoot.Description = "Hizli Menu Arka Plan Hotkey Dinleyici"
 $scBoot.Save()
 
+$ayarCfg = "C:\HizliMenu\ayarlar.cfg"
+if (Test-Path $ayarCfg) {
+    $cfgText = Get-Content $ayarCfg -Raw -Encoding UTF8
+    if ($cfgText -match "KisayolTus=Q") {
+        $cfgText = $cfgText -replace "KisayolTus=Q", "KisayolTus=A"
+        Set-Content $ayarCfg $cfgText -Encoding UTF8
+    }
+}
+
 # Hotkey arkaplan servisini hemen baslat (WMI uzerinden bagimsiz baslatilir)
 Write-Host "[OK] Arka plan hotkey dinleyicisi baslatiliyor..." -ForegroundColor Cyan
 Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine = 'wscript.exe "C:\HizliMenu\HizliMenu.vbs" hotkey'} | Out-Null
@@ -132,7 +141,7 @@ Write-Host '[OK] Masaustu temiz tutuldu - hicbir masaustu kisayolu olusturulmadi
 Write-Host '[OK] Gorev Cubuguna dogrudan Hizli Menu simgesi eklendi/guncellendi.' -ForegroundColor Green
 Write-Host '[OK] Alt bardaki simgeye tikladiginizda koyu temali Hizli Menu acilir.' -ForegroundColor Cyan
 Write-Host '[OK] Ayarlar ekranina menunun altindaki Duzenle seceneginden ulasabilirsiniz.' -ForegroundColor Cyan
-Write-Host '[OK] Global Klavye Kisayolu (Ctrl + Shift + Q) aktif ve dinlemede.' -ForegroundColor Green
+Write-Host '[OK] Global Klavye Kisayolu (Ctrl + Shift + A) aktif ve dinlemede.' -ForegroundColor Green
 
 
 
